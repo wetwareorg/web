@@ -210,7 +210,7 @@ decipher(seq) = the inverse, then unpack; any other input is refused (§5)
 
 - **Shape.** A web of `n` bytes is `11 n / 2` nt. The 9,110-byte sample is 50,105 nt. This is a storage form, not compression: it is 1.375 bits per base, against a maximum of 2.
 - **Constraints.** No base is ever repeated (longest run 1), after Goldman et al. 2013. The keystream makes the sequence look random, so GC content is near 50% (sample: 0.5009) and long repeats are unlikely. The keystream is public and fixed. It is not encryption and hides nothing.
-- **Root.** The sequence root is `sha256(ascii(seq))`. With a 32-byte salt, `sha256(salt || ascii(seq))` and the length in nt are what a `Bases` chromosome token commits (`wetware-hq/bases`). The sequence root never stands in for the web root (§4).
+- **Root.** The sequence root is `sha256(ascii(seq))`. With a 32-byte salt, `sha256(salt || ascii(seq))` and the length in nt are what a `Bases` chromosome token commits (`wetwareorg/bases`). The sequence root never stands in for the web root (§4).
 - **Autoencoder reading.** Fitting is the encoder, the web weights are the latent code, dna1 is the channel code, and decipher plus §3 decode is the decoder.
 - **One strand.** A dna1 sequence has no index and no error correction. A substitution changes about one 16-bit word, or is refused if it makes a repeat. An insertion or deletion shifts every later word and is almost always refused. §10 splits it into oligos that can be synthesized and survive loss and substitutions.
 
@@ -285,7 +285,7 @@ head    := "%head " h_n, h_0 = sha256("loop1"), h_(j+1) = sha256(h_j raw || bloc
 - **Verdict.** The outcome is `refused:<code>`, `intact` (the unpooled sequence is the data) or `changed` (another sequence that deciphers to another web). The verdict is `supports` when the outcome equals `expect`, else `refutes`. It is computed, never written by the agent.
 - **Diff.** `%diff size=<n> changed=<cells>/<n²>` and a `%key` line, then the view1 frame with one character per cell: `=` same level, `+` brighter, `-` darker in the read-back web than in the data's.
 - **No prose.** Every line is a fixed-grammar header or a picture an agent addresses by grid cell. A loop says only what its data and its experiments regenerate.
-- **Head.** The head names the whole loop and is 32 bytes, so it fits a `bytes32`. A `Bases` print `receipt` is the head of the print's read-back loop (`wetware-hq/bases`): its last hypothesis is `expect=intact`, its act is `op=reads` on the print's sequencing reads, and anyone holding the loop, the sequence and the reads can replay it.
+- **Head.** The head names the whole loop and is 32 bytes, so it fits a `bytes32`. A `Bases` print `receipt` is the head of the print's read-back loop (`wetwareorg/bases`): its last hypothesis is `expect=intact`, its act is `op=reads` on the print's sequencing reads, and anyone holding the loop, the sequence and the reads can replay it.
 - **Sample.** `samples/astronaut-64.loop.txt`, from `samples/astronaut-64.loop.json`, refutes "pool1 survives 2% oligo loss and 0.1% substitutions" (`tie`: bases covered by only two oligos cannot outvote one error), supports the revised "loss alone is survivable", and supports "losing oligo 0 is a gap" (the first 25 bases are in one oligo).
 
 | Id | Predicate |
@@ -302,8 +302,8 @@ The stack is one primitive with layers over it. A **sequence** (§0) is the prim
 web --deep1--> deep net                                             # stages composed, §16
 media --encode--> web --dna1--> sequence --pool1--> arr<oligo>      # bases, two-way
                                    |--loop1-------> loop            # a view, one-way
-                                   |--tess1------->  plan            # wetware-hq/tesseract
-                                   +--salted root-> token            # wetware-hq/bases --> helix page
+                                   |--tess1------->  plan            # wetwareorg/tesseract
+                                   +--salted root-> token            # wetwareorg/bases --> helix page
 ```
 
 | Object | Named by | Computed |
@@ -314,9 +314,9 @@ media --encode--> web --dna1--> sequence --pool1--> arr<oligo>      # bases, two
 | oligo pool | pool digest | `sha256` of the pool file, over the sequence root it rebuilds (§10) |
 | loop | head | the frame hash chain (§12) |
 | deep net | deep head | the stage hash chain over web roots and interface roots (§16) |
-| plan | plan root | `sha256` of the canonical `.tess` bytes (`wetware-hq/tesseract`) |
-| token | token id | the chain root and length it was minted with (`wetware-hq/bases`) |
-| page | locus root | the fold over a page's claims (`wetware-hq/helix`) |
+| plan | plan root | `sha256` of the canonical `.tess` bytes (`wetwareorg/tesseract`) |
+| token | token id | the chain root and length it was minted with (`wetwareorg/bases`) |
+| page | locus root | the fold over a page's claims (`wetwareorg/helix`) |
 | tensor map | tensor root | `sha256` of the canonical `.tmap` bytes of any object above (§14) |
 
 - **One primitive.** A `dna1` sequence (§9), a `pool1` oligo (§10) and a target or part of a build plan are sequences under extra constraints, not other formats. A layer may narrow what is valid; it may not widen the alphabet, change the record form, or accept `N`, a gap or lower case.
@@ -367,10 +367,10 @@ root    := sha256(tmap), cited tmap1:<root>
 | `deep` | `chain uint8 [n+1,32]` (h_0 … head over n stages), `outs uint8 [n,32]` (interface roots), `webs uint8 [n,32]` (stage web roots) | view; `chain[-1]` is the §16 head | web |
 | `state` | `grid uint16 [r]`, `omega0 uint16 []`, `d_out uint8 []`, `step int64 []`, the trainable tensors `float32`, `m_*` and `v_*` `float32` (Adam's moments, one per trainable); the fit's plan: `learning_rate`, `beta1`, `beta2`, `eps`, `weight_decay`, `grad_clip_norm` `float64 []`, `schedule uint8 []` (0 constant, 1 linear), `total int64 []`, `batch int64 []`, `seed uint64 []`; with an adapter also `base uint8 [32]`, `rank uint16 []` and the base's six weights `float16` | exact; resumes a fit (§15) | web |
 | `adapter` | `base uint8 [32]` (the base web root), `<w>_down float16 [rows,k]` and `<w>_up float16 [k,cols]` for each patched `<w>` of `w1`, `w2`, `w3` | exact; merges into a new web (§15) | web |
-| `plan` | the `.tess` tree as tensors | defined by `wetware-hq/tesseract` | tesseract |
-| `token` | a chromosome token's chain state: roots and counts | defined by `wetware-hq/bases` | bases |
-| `order` | a print sale's escrow state | defined by `wetware-hq/med3` | med3 |
-| `board` | a forum's message multigraph | defined by `wetware-hq/agora` | agora |
+| `plan` | the `.tess` tree as tensors | defined by `wetwareorg/tesseract` | tesseract |
+| `token` | a chromosome token's chain state: roots and counts | defined by `wetwareorg/bases` | bases |
+| `order` | a print sale's escrow state | defined by `wetwareorg/med3` | med3 |
+| `board` | a forum's message multigraph | defined by `wetwareorg/agora` | agora |
 
 A repository that owns a kind defines its tensors in its own contract and adds its row here when it ships, under these bytes and rules, and pins this section by commit. It never adds a dtype, a second map for one kind, or a tensor that holds bases unless its object is a sequence or a pool.
 

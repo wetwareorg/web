@@ -53,10 +53,10 @@ Across the wetware stack, DNA means one thing: a single sequence over `ACGT`, na
 | `arr<oligo>` (`pool1`) | web | pool digest |
 | deep net (`deep1`) | web | deep head |
 | chain of thought (`loop1`) | web | loop head |
-| build plan (`.tess`) | [tesseract](https://github.com/wetware-hq/tesseract) | plan root |
+| build plan (`.tess`) | [tesseract](https://github.com/wetwareorg/tesseract) | plan root |
 | any object above, as tensors (`.tmap`) | web ([`tensor.md`](tensor.md)) | tensor root |
-| web3 coin (chromosome token) | [bases](https://github.com/wetware-hq/bases) | chain root (salted) and length |
-| wiki commit (`dna:` page) | [helix](https://github.com/wetware-hq/helix) | locus root |
+| web3 coin (chromosome token) | [bases](https://github.com/wetwareorg/bases) | chain root (salted) and length |
+| wiki commit (`dna:` page) | [helix](https://github.com/wetwareorg/helix) | locus root |
 
 Only sequence files hold bases. A token, a page and a loop hold roots and counts, so a chromosome can be held, printed and cited by agents that never see its sequence. `tests/test_stack.py` checks this repository against those rules.
 

@@ -5,7 +5,7 @@ updated: 2026-11-28
 domain: web|shallow-nn|universal-approximator|deep-by-composition|media|on-chain|dna-primitive|stack|tensor-map
 scope: all
 governs: docs/follow-agent-contract.md
-checksum: sha256:5adf19f39ad7f126e98b62ae7998921e10161b536feef735541833d405309f48
+checksum: sha256:6c19226ac110952d3718169015e9aca2730a5faa318233a515445854fb8edebc
 ::end
 
 ::schema
@@ -261,7 +261,7 @@ Load dna.md, then docs/follow-agent-contract.md §13. dna1, pool1 oligos and tes
 
 ::node [id=stack type=map confidence=1.00 scope=all updated=2026-11-26]
 ::dense
-wetware-hq>tesseract(.tess,plan-root)|web(.web,web-root;deep1,deep-head;.dna,sequence-root;pool1;loop1;.tmap,tensor-root)|bases(token,chain-root+length)|helix(dna:,locus-root)
+wetwareorg>tesseract(.tess,plan-root)|web(.web,web-root;deep1,deep-head;.dna,sequence-root;pool1;loop1;.tmap,tensor-root)|bases(token,chain-root+length)|helix(dna:,locus-root)
 ::end
 ::full
 Load docs/organize-stack.md. Only roots cross upward; only sequence files hold bases.
