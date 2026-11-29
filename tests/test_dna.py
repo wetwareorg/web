@@ -142,6 +142,14 @@ class Pool(unittest.TestCase):
             dna.unpool(reads)
         self.assertEqual(ctx.exception.code, code)
 
+    def test_margins(self):
+        votes = dna.tally(self.oligos)[0]
+        m = dna.margins(votes)
+        self.assertEqual(m["tied"], 0)
+        self.assertEqual(m["cover_min"], m["lead_min"])
+        self.assertEqual(m["cover_min"], 1)
+        self.assertEqual(dna.margins(np.array([[2, 1, 0, 0], [1, 1, 0, 0], [3, 0, 0, 0]])), {"cover_min": 2, "lead_min": 0, "near": 1, "tied": 1})
+
     def test_pinned_pool(self):  # D7
         for s in PINS["dna"]:
             p = s["pool"]

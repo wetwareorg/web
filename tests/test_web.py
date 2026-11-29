@@ -1,7 +1,10 @@
 import hashlib
 import json
 import os
+import re
+from fractions import Fraction
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +21,66 @@ PINS = json.loads(Path(ROOT, "web.json").read_text())
 
 def path(p):
     return os.path.join(ROOT, p)
+
+
+def graph(doc):
+    """(arrow, absolute target) for every link in a document's ## Graph section."""
+    text = Path(path(doc)).read_text(encoding="utf-8").split("\n## Graph\n", 1)
+    section = text[1].split("\n## ", 1)[0] if len(text) == 2 else ""
+    base = os.path.dirname(path(doc))
+    return [(m[0], os.path.normpath(os.path.join(base, m[1]))) for m in re.findall(r"^- ([→←]) \[[^\]]*\]\(([^)]+)\)", section, re.M)]
+
+
+class Exact(unittest.TestCase):
+    def test_sine_table(self):
+        t = web.sine_table()
+        n = 1 << web.SINE_BITS
+        self.assertEqual(len(t), n + 1)
+        self.assertEqual([t[0], t[n // 4], t[n // 2], t[3 * n // 4], t[n]], [0, 1 << 30, 0, -(1 << 30), 0])
+        k = np.arange(n + 1)
+        self.assertLessEqual(int(np.abs(t - np.round(np.sin(2 * np.pi * k / n) * 2.0**30)).max()), 1)
+
+    def test_sin_is_odd_and_close(self):
+        z = np.array([0, 1, -1, 1 << 30, -(1 << 30), 3373259426, 7 << 40, -(7 << 40)], np.int64)
+        s = web.exact_sin(z)
+        self.assertLessEqual(int(np.abs(s[[2, 4, 7]] + s[[1, 3, 6]]).max()), 2)
+        self.assertLess(float(np.abs(s / 2.0**30 - np.sin(z / 2.0**30)).max()), 1e-8)
+
+    def test_axis(self):
+        for n in (2, 3, 64, 256):
+            a = web.exact_axis(n)
+            self.assertEqual((a[0], a[-1]), (-(1 << 30), 1 << 30))
+            self.assertTrue(np.array_equal(a, -a[::-1]))
+
+    def test_matmul_is_exact(self):
+        rng = np.random.default_rng(0)
+        h = rng.integers(-(1 << 30), 1 << 30, (5, 64), dtype=np.int64)
+        w = (rng.standard_normal((64, 3)).astype(np.float16).astype(np.float64) * 2.0**24).astype(np.int64)
+        got = web.exact_matmul(h, w)
+        for i in range(5):
+            for j in range(3):
+                hi = sum(int(h[i, k]) * (int(w[k, j]) >> 24) for k in range(64))
+                lo = sum(int(h[i, k]) * (int(w[k, j]) & ((1 << 24) - 1)) for k in range(64))
+                self.assertEqual(int(got[i, j]), hi + ((lo + (1 << 23)) >> 24))
+
+    def test_levels_round_half_even(self):
+        q = 1 << 30
+        self.assertEqual(list(web.exact_levels(np.array([-2 * q, -q, q, 2 * q], np.int64))), [0, 0, 255, 255])
+        y = np.random.default_rng(0).integers(-q - 99, q + 99, 2000, dtype=np.int64)
+        want = [min(255, max(0, round(Fraction((int(v) + q) * 255, 1 << 31)))) for v in y]
+        self.assertEqual(list(web.exact_levels(y)), want)
+
+    def test_matches_binary64_on_samples(self):
+        for s in PINS["webs"]:
+            blob = Path(path(s["path"])).read_bytes()
+            with self.subTest(sample=s["path"]):
+                self.assertTrue(np.array_equal(web.exact_decode(blob), web.decode(blob)))
+
+    def test_exact_decode_is_a_copy(self):
+        blob = Path(path("samples/astronaut-64.web")).read_bytes()
+        a = web.exact_decode(blob)
+        a[0, 0, 0] ^= 1
+        self.assertFalse(np.array_equal(a, web.exact_decode(blob)))
 
 
 class Samples(unittest.TestCase):
@@ -136,6 +199,14 @@ class Cli(unittest.TestCase):
 
 
 class Index(unittest.TestCase):
+    def test_graph_links_are_mutual(self):
+        for doc in subprocess.run(["git", "ls-files", "*.md"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split():
+            for arrow, target in graph(doc):
+                with self.subTest(doc=doc, target=target):
+                    self.assertTrue(os.path.isfile(target))
+                    back = {"→": "←", "←": "→"}[arrow]
+                    self.assertIn((back, os.path.normpath(path(doc))), graph(os.path.relpath(target, ROOT)))
+
     def test_og_checksum(self):  # W8
         text = Path(path("ooc/web.og")).read_text(encoding="utf-8")
         lines = text.split("\n")

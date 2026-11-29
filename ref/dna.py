@@ -183,11 +183,8 @@ def read_oligo(read):
     return untrits(ix[:FILE_TRITS]), i, revcomp(f) if i % 2 else f
 
 
-def unpool(reads, file_id=0):
-    """Reads in any order and orientation -> the dna1 sequence, by majority vote per base.
-
-    Returns (seq, used, dropped): reads that fail an oligo check are dropped, never repaired.
-    """
+def tally(reads, file_id=0):
+    """Reads -> (votes per base and base letter, reads used, reads dropped); refuses `gap` where no oligo covers a base."""
     if not 0 <= file_id < 3**FILE_TRITS:
         raise web.Refusal("bad_file", f"file id {file_id} is not 0-{3**FILE_TRITS - 1}")
     got, dropped = {}, 0
@@ -215,6 +212,24 @@ def unpool(reads, file_id=0):
     top = votes.max(1)
     if (top == 0).any():
         raise web.Refusal("gap", f"no oligo covers base {int(np.argmin(top))}")
+    return votes, sum(map(len, got.values())), dropped
+
+
+def margins(votes):
+    """How close a tally is to refusing: per base, the winner's votes minus all the others' (a tie at <= 0)."""
+    top, cover = votes.max(1), votes.sum(1)
+    lead = 2 * top - cover
+    return {"cover_min": int(cover.min()), "lead_min": int(lead.min()), "near": int((lead == 1).sum()), "tied": int((lead <= 0).sum())}
+
+
+def unpool(reads, file_id=0):
+    """Reads in any order and orientation -> the dna1 sequence, by majority vote per base.
+
+    Returns (seq, used, dropped): reads that fail an oligo check are dropped, never repaired.
+    """
+    votes, used, dropped = tally(reads, file_id)
+    n = len(votes)
+    top = votes.max(1)
     tied = (2 * top <= votes.sum(1)).nonzero()[0]
     if len(tied):
         raise web.Refusal("tie", f"base {int(tied[0])}")
@@ -223,7 +238,7 @@ def unpool(reads, file_id=0):
     size = untrits(t[-LEN_TRITS:])
     if not 0 < size <= n - LEN_TRITS or any(t[size:-LEN_TRITS]) or n != max(SEG_NT, -(-(size + LEN_TRITS) // STEP_NT) * STEP_NT):
         raise web.Refusal("bad_pool", f"trailer says {size} nt in a {n}-nt pool")
-    return s5[:size], sum(map(len, got.values())), dropped
+    return s5[:size], used, dropped
 
 
 def read_fasta(path):

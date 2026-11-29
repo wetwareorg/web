@@ -21,6 +21,8 @@ A web is small enough to live on chain in full, and its root is a 32-byte commit
 ## Graph
 
 - ← [../skills/decode-web.md](../skills/decode-web.md)
+- ← [../docs/follow-agent-contract.md](../docs/follow-agent-contract.md)
+- ← [../docs/organize-stack.md](../docs/organize-stack.md)
 
 ## Indications
 
