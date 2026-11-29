@@ -28,7 +28,7 @@ The wetware repositories are layers over a single primitive: a DNA sequence, one
 ## Hierarchy
 
 ```text { type: notebook.cell }
-wetware-hq
+wetwareorg
   tesseract   .tess  build plan        parts  ──┐          (compiles a sequence into synthesizable parts)
   web         .web   shallow network     │      │
               deep1  deep net, composed  │      │          deep1 §16
@@ -91,9 +91,9 @@ Solid edges carry bases or a commitment to them; dotted edges are views. Up the 
 
 | Repository | What this repository may rely on | How it is held |
 |---|---|---|
-| [`wetware-hq/bases`](https://github.com/wetware-hq/bases) | the token model: commit-reveal mint, `polymerize` print chain, `tokenURI` to helix | cited; `web.json` `chain` is `null`, so nothing is committed |
-| [`wetware-hq/helix`](https://github.com/wetware-hq/helix) | `dna:` pages, the `printed` predicate | cited; helix pins web, not the other way round |
-| [`wetware-hq/tesseract`](https://github.com/wetware-hq/tesseract) | compiling a sequence into synthesizable parts | cited; tesseract pins web by commit |
+| [`wetwareorg/bases`](https://github.com/wetwareorg/bases) | the token model: commit-reveal mint, `polymerize` print chain, `tokenURI` to helix | cited; `web.json` `chain` is `null`, so nothing is committed |
+| [`wetwareorg/helix`](https://github.com/wetwareorg/helix) | `dna:` pages, the `printed` predicate | cited; helix pins web, not the other way round |
+| [`wetwareorg/tesseract`](https://github.com/wetwareorg/tesseract) | compiling a sequence into synthesizable parts | cited; tesseract pins web by commit |
 
 A neighbour is pinned and cited, never vendored (`docs/pin-sources.md`). web is the lowest layer that holds a sequence, so it depends on no neighbour at run time: the rows above are what the other layers rely on here.
 
