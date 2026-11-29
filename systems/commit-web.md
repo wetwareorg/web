@@ -46,7 +46,7 @@ read(R):
   return decode(b)
 ```
 
-- Mint should follow the commit-reveal pattern of `wetware-hq/bases`, so that a root seen in the mempool cannot be front-run: commit `sha256(R || secret)`, wait, then reveal `R` and the bytes.
+- Mint should follow the commit-reveal pattern of `wetwareorg/bases`, so that a root seen in the mempool cannot be front-run: commit `sha256(R || secret)`, wait, then reveal `R` and the bytes.
 - The root is fixed once committed (contract §1, W6). Transfers change who holds a web, never its bytes.
 
 ## Composition
