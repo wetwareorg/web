@@ -58,7 +58,7 @@ def num(f, key, lo, hi):
 
 def cells(blob, size):
     """The web's render as size x size block-mean luminance levels, 0-255."""
-    img = web.decode(blob).astype(np.int64)
+    img = web.exact_decode(blob).astype(np.int64)
     rows, cols = img.shape[:2]
     if not 1 <= size <= min(rows, cols, 64):
         raise web.Refusal("bad_loop", f"size {size}")
@@ -83,11 +83,13 @@ def view(blob, size):
 
 
 def diff(expected, observed, size):
-    """Cell by cell, whether the read-back web's view is the same, brighter or darker than the data's."""
+    """Cell by cell, whether the read-back web's view is the same, brighter or darker than the data's.
+
+    Returns (lines, number of changed cells)."""
     a, b = cells(expected, size), cells(observed, size)
     rows = ["".join(DIFF["same"] if y == x else DIFF["brighter"] if y > x else DIFF["darker"] for x, y in zip(ra, rb)) for ra, rb in zip(a, b)]
     changed = sum(x != y for ra, rb in zip(a, b) for x, y in zip(ra, rb))
-    return [f"%diff size={size} changed={changed}/{size * size}", f'%key "{"".join(DIFF.values())}" same brighter darker'] + frame(rows)
+    return [f"%diff size={size} changed={changed}/{size * size}", f'%key "{"".join(DIFF.values())}" same brighter darker'] + frame(rows), changed
 
 
 # --- experiments -----------------------------------------------------------------------------
@@ -114,8 +116,8 @@ def damage(oligos, seed, drop, sub, flip):
     return reads
 
 
-def run_act(seq, f, base):
-    """One act -> ("web", seq, used, dropped, blob) or ("refused", code). Every op ends in unpool, then decipher."""
+def act_reads(seq, f, base):
+    """One act's reads and file id, before unpool."""
     op = f.get("op")
     file_id = num(f, "file", 0, 3**dna.FILE_TRITS - 1)
     if op == "lose":
@@ -144,6 +146,12 @@ def run_act(seq, f, base):
         reads = dna.parse_pool(data)
     else:
         raise web.Refusal("bad_loop", f"op {op!r}")
+    return reads, file_id
+
+
+def run_act(seq, f, base):
+    """One act -> ("web", seq, used, dropped, blob) or ("refused", code). Every op ends in unpool, then decipher."""
+    reads, file_id = act_reads(seq, f, base)
     try:
         got, used, dropped = dna.unpool(reads, file_id)
         return ("web", got, used, dropped, dna.decipher(got))
@@ -161,7 +169,13 @@ def think(blob, f):
 
 
 def expected(f):
+    """The hypothesis' expected outcome. `changed` needs `max`, the most view cells the read-back may change."""
     e = f.get("expect", "")
+    if e == "changed":
+        num(f, "max", 0, num(f, "size", 1, 64) ** 2)
+        return e
+    if "max" in f:
+        raise web.Refusal("bad_loop", f"max is only for expect=changed, not {e!r}")
     if e == "intact" or e in {"refused:" + code for code in READBACK_CODES}:
         return e
     raise web.Refusal("bad_loop", f"expect {e!r}")
@@ -169,20 +183,21 @@ def expected(f):
 
 def hypothesis(blob, f):
     size = num(f, "size", 1, 64)
-    return view(blob, size) if expected(f) == "intact" else []
+    return view(blob, size) if expected(f) in ("intact", "changed") else []
 
 
 def observe(seq, blob, hyp, outcome):
     """The observe frame for an outcome, against the hypothesis it tests."""
     size, expect = num(hyp, "size", 1, 64), expected(hyp)
     if outcome[0] == "refused":
-        got, body = "refused:" + outcome[1], []
+        got, body, held = "refused:" + outcome[1], [], True
         head = f"outcome={got}"
     else:
         got = "intact" if outcome[1] == seq else "changed"
         head = f"outcome={got} sequence={dna.seq_root(outcome[1])} web={web.root(outcome[4])} used={outcome[2]} dropped={outcome[3]}"
-        body = view(outcome[4], size) + diff(blob, outcome[4], size)
-    return f"{head} verdict={'supports' if got == expect else 'refutes'}", body
+        lines, changed = diff(blob, outcome[4], size)
+        body, held = view(outcome[4], size) + lines, expect != "changed" or changed <= int(hyp["max"])
+    return f"{head} verdict={'supports' if got == expect and held else 'refutes'}", body
 
 
 def block(i, kind, params, body):
@@ -210,7 +225,7 @@ def run(seq, plan, base=Path(".")):
             blocks.append(block(i, "think", params(p), think(blob, p)))
             continue
         h = {k: str(v) for k, v in step["hypothesis"].items()}
-        h = {key: h[key] for key in ("expect", "size") if key in h}
+        h = {key: h[key] for key in ("expect", "max", "size") if key in h}
         a = {k: str(v) for k, v in step["act"].items()}
         op = a.get("op", "")
         a = {"op": op, **{key: a[key] for key in OPS.get(op, ()) if key in a}}
@@ -281,6 +296,23 @@ def verify(text, seq, base=Path(".")):
     return verdicts
 
 
+def diagnose(text, seq, base=Path(".")):
+    """How near each act's read-back came to refusing, from its replayed vote tally (shown by `verify`, never hashed).
+
+    Returns [(observe frame index, margins)]: `dna.margins`, or {"refused": "gap"} when no tally exists."""
+    verify(text, seq, base)
+    out, blocks = [], split(text)[0][1:]
+    for i, b in enumerate(blocks):
+        parts = fields(b.split("\n", 1)[0], "%frame")[0]
+        if parts[1] == "act":
+            reads, file_id = act_reads(seq, dict(p.split("=", 1) for p in parts[2:] if "=" in p), base)
+            try:
+                out.append((i + 1, dna.margins(dna.tally(reads, file_id)[0])))
+            except web.Refusal as err:
+                out.append((i + 1, {"refused": err.code}))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="loop", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -304,9 +336,10 @@ def main(argv=None):
                 f.write(text)
             print(split(text)[1])
         elif a.cmd == "verify":
-            text = Path(a.loop).read_bytes().decode("ascii")
-            for i, verdict in verify(text, dna.read_fasta(a.fasta), Path(a.loop).resolve().parent):
-                print(f"frame {i} {verdict}")
+            text, seq, base = Path(a.loop).read_bytes().decode("ascii"), dna.read_fasta(a.fasta), Path(a.loop).resolve().parent
+            margins = dict(diagnose(text, seq, base))
+            for i, verdict in verify(text, seq, base):
+                print(f"frame {i} {verdict} " + " ".join(f"{k}={v}" for k, v in margins[i].items()))
             print(split(text)[1])
         else:
             print(head(Path(a.loop).read_bytes().decode("ascii")))

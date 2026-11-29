@@ -5,6 +5,7 @@ the encoder is one way to fit weights and is not required to be reproducible.
 """
 
 import argparse
+import functools
 import hashlib
 import struct
 import sys
@@ -18,6 +19,12 @@ ACT_SINE = 1
 DTYPE_F16 = 1
 MAX_BYTES = 64 * 1024
 DECODE_ROWS = 4096  # grid points per forward pass, bounding decode memory
+EXACT_Q = 30  # exact decode: positions, activations and outputs are integers scaled by 2^30
+WEIGHT_Q = 24  # every binary16 value times 2^24 is an integer below 2^40
+SINE_BITS = 16  # the sine table has 2^16 steps per turn, interpolated linearly
+PI = 314159265358979323846264338327950288419716939937510582097494459  # pi * 10^62, truncated
+PI_SCALE = 10**62
+TURN = (2**98 * PI_SCALE + PI) // (2 * PI)  # round(2^98 / (2 pi)): radians in Q30 -> turns in Q64
 
 
 class Refusal(Exception):
@@ -199,6 +206,97 @@ def forward(x, params, omega0):
     return h2 @ W3 + b3
 
 
+# --- exact decode (contract §3): integer arithmetic only, the same levels on every machine ----------
+
+
+def _rdiv(a, b):
+    """a / b for integers, rounded half to even."""
+    q, r = divmod(a, b)
+    return q + (2 * r > b or (2 * r == b and q % 2 == 1))
+
+
+@functools.cache
+def sine_table():
+    """round(2^30 sin(2 pi k / 2^16)) for k = 0..2^16, from a Taylor series in integers (no floating point)."""
+    n, p = 1 << SINE_BITS, 200
+    quarter = []
+    for k in range(n // 4 + 1):
+        x = (2 * PI * k << p) // (PI_SCALE << SINE_BITS)
+        s, term, j = 0, x, 1
+        while term:
+            s += term
+            term = -term * x * x // (((j + 1) * (j + 2)) << (2 * p))
+            j += 2
+        quarter.append((s + (1 << (p - EXACT_Q - 1))) >> (p - EXACT_Q))
+    out = []
+    for k in range(n + 1):
+        m = k % n
+        v = quarter[m] if m <= n // 4 else quarter[n // 2 - m] if m <= n // 2 else -quarter[m - n // 2] if m <= 3 * n // 4 else -quarter[n - m]
+        out.append(v)
+    return np.array(out, np.int64)
+
+
+def exact_axis(n):
+    """The §3 axis of size n in Q30: round_half_even((2i - (n - 1)) 2^30 / (n - 1))."""
+    return np.array([_rdiv((2 * i - (n - 1)) << EXACT_Q, n - 1) for i in range(n)], np.int64)
+
+
+def exact_coords(grid):
+    mesh = np.meshgrid(*[exact_axis(n) for n in grid], indexing="ij")
+    return np.stack([m.ravel() for m in mesh], axis=1)
+
+
+def exact_sin(z):
+    """sin of Q30 radians, in Q30: turns = sign(z) * (floor(|z| TURN / 2^64) mod 2^64), then the table."""
+    mask = (1 << 64) - 1
+    a = np.abs(z).astype(object)
+    ph = np.array(((a * TURN) >> 64) & mask, dtype=object)
+    ph = np.where(z < 0, (-ph) & mask, ph).astype(np.uint64)
+    idx = (ph >> np.uint64(64 - SINE_BITS)).astype(np.int64)
+    frac = ((ph >> np.uint64(32 - SINE_BITS)) & np.uint64(0xFFFFFFFF)).astype(np.int64)
+    t = sine_table()
+    return t[idx] + (((t[idx + 1] - t[idx]) * frac) >> 32)
+
+
+def exact_matmul(h, w):
+    """round(h w / 2^24) for Q30 h and Q24 w, exactly in int64: w is split at bit 24 so no product overflows."""
+    hi, lo = w >> WEIGHT_Q, w & ((1 << WEIGHT_Q) - 1)
+    return h @ hi + ((h @ lo + (1 << (WEIGHT_Q - 1))) >> WEIGHT_Q)
+
+
+def exact_levels(y):
+    """round_half_even((y + 1) * 127.5) clipped to 0..255, for Q30 y."""
+    n = (y + (1 << EXACT_Q)) * 255
+    q, r, half = n >> (EXACT_Q + 1), n & ((1 << (EXACT_Q + 1)) - 1), 1 << EXACT_Q
+    return np.clip(q + ((r > half) | ((r == half) & (q % 2 == 1))), 0, 255).astype(np.uint8)
+
+
+def exact_forward(x, params, omega0):
+    """Levels of the network at Q30 positions x, in integer arithmetic only."""
+    W1, b1, W2, b2, W3, b3 = [(np.asarray(p, np.float64) * 2.0**WEIGHT_Q).astype(np.int64) for p in params]
+    shift = EXACT_Q - WEIGHT_Q
+    h1 = exact_sin(omega0 * (exact_matmul(x, W1) + (b1 << shift)))
+    h2 = exact_sin(exact_matmul(h1, W2) + (b2 << shift))
+    return exact_levels(exact_matmul(h2, W3) + (b3 << shift))
+
+
+@functools.lru_cache(maxsize=32)
+def _exact_decode(blob):
+    w = unpack(blob)
+    x = exact_coords(w["grid"])
+    out = np.empty((len(x), w["d_out"]), dtype=np.uint8)
+    for i in range(0, len(x), DECODE_ROWS):
+        out[i : i + DECODE_ROWS] = exact_forward(x[i : i + DECODE_ROWS], w["params"], w["omega0"])
+    out = out.reshape(*w["grid"], w["d_out"])
+    out.flags.writeable = False
+    return out
+
+
+def exact_decode(blob):
+    """Expand a web into levels with integer arithmetic only: what every hashed view reads (§3, §12, §16, §17)."""
+    return _exact_decode(bytes(blob)).copy()
+
+
 def to_levels(y):
     return np.clip(np.rint((y + 1.0) * 127.5), 0, 255).astype(np.uint8)
 
@@ -279,6 +377,7 @@ def main(argv=None):
     d = sub.add_parser("decode", help="expand a web to a PNG")
     d.add_argument("web")
     d.add_argument("out")
+    d.add_argument("--exact", action="store_true", help="integer decode, the levels every hashed view reads")
     r = sub.add_parser("root", help="print the sha256 root of a web")
     r.add_argument("web")
     c = sub.add_parser("check", help="parse, decode and compare a web with its source PNG")
@@ -300,7 +399,8 @@ def main(argv=None):
                 f.write(blob)
             print(root(blob), len(blob))
         elif a.cmd == "decode":
-            write_png(a.out, decode(Path(a.web).read_bytes()))
+            blob = Path(a.web).read_bytes()
+            write_png(a.out, exact_decode(blob) if a.exact else decode(blob))
         elif a.cmd == "root":
             print(root(Path(a.web).read_bytes()))
         elif a.cmd == "check":

@@ -126,6 +126,22 @@ decode(web):
 ```
 
 - Arithmetic is binary64. `sin` may differ by an ulp between maths libraries, so two decoders can disagree on a level only where `(y + 1)·127.5` lies within rounding error of a half. Renders are compared by fidelity (§6), never by pixel equality.
+- **Exact decode.** Every hashed view (§12, §16, §17) reads `exact_decode`, the same network in integers only, so its levels are the same on every machine and maths library:
+
+```text { type: notebook.cell }
+exact_decode(web):
+  Q := 2^30; every weight w (binary16) is the integer w·2^24
+  a_i := round_half_even((2i - (n - 1))·Q / (n - 1))                          # the axis in Q30
+  mul(h, W) := floor(h·(W >> 24)) + floor((h·(W & (2^24 - 1)) + 2^23) / 2^24) # per term, summed; Q30·Q24 -> Q30
+  sin(z) := T[k] + floor((T[k+1] - T[k])·f / 2^32)                           # z in Q30 radians
+    p := floor(|z|·round(2^98/2π) / 2^64) mod 2^64, negated mod 2^64 if z < 0 # a turn in Q64
+    k := p >> 48, f := (p >> 16) & (2^32 - 1)
+    T[k] := round_half_even(2^30 sin(2πk / 2^16)), k = 0..2^16                # exact to the last bit, from π to 62 digits
+  h1 := sin(omega0·(mul(X, W1) + b1·2^6)); h2 := sin(mul(h1, W2) + b2·2^6); y := mul(h2, W3) + b3·2^6
+  level := clip(round_half_even((y + Q)·255 / 2^31), 0, 255)
+```
+
+- Every integer stays below 2^63, so 64-bit integer matrix products are exact in any order. On `samples/astronaut-64.web` the exact levels equal the binary64 levels at every pixel (the largest gap between the two `(y + 1)·127.5` is 1.4·10⁻⁵ of a level). `ref/web.py decode --exact` writes them; fidelity (§6) is still measured on the binary64 decode.
 - `omega0` scales only the first layer. The second layer's frequency is carried in `W2`.
 
 ## §4 Root
@@ -276,6 +292,7 @@ kind    := think | hypothesis act observe            # a hypothesis is always fo
 think       view=web size=<1-64, at most the shorter grid side>  -> view1 body     # the web's render, block-mean luminance, " .:-=+*#%@" dark to bright
 hypothesis  expect=intact size=<1-64>        -> view1 of the data's web: the picture it predicts
 hypothesis  expect=refused:<code> size=<1-64> -> no body: it predicts the read-back refuses with that §5 code
+hypothesis  expect=changed max=<0-size²> size=<1-64> -> view1 of the data's web: it predicts another web, at most max cells off
             # code: gap|tie|homopolymer|bad_pool (unpool), bad_length|bad_word|too_large|bad_magic|bad_header|truncated|trailing_bytes|bad_weight (decipher)
 act         op=lose   file=<0-8> oligos=<distinct ascending pool indices >= 0, comma-joined>
 act         op=damage file=<0-8> seed=<u63> drop=<per mille> sub=<per mille> flip=<per mille>
@@ -286,7 +303,9 @@ head    := "%head " h_n, h_0 = sha256("loop1"), h_(j+1) = sha256(h_j raw || bloc
 ```
 
 - **Act.** Every op ends in `unpool` (§10), then `decipher` (§9): the read-back is a web. `lose` drops the listed oligos of `pool(seq, file)`. `damage` draws `u(j, s)` = the first 8 bytes (big-endian) of `sha256("loop1/damage" || u64be(seed) || u64be(j) || u64be(s))` and hits when `u * 1000 < rate * 2^64`: slot 0 drops oligo `j`, slot `2 + p` substitutes base `p` with `ACGT[(index + 1 + (u >> 32) mod 3) mod 4]`, and slot 1 reads the oligo from the other strand. `reads` unpools a file of real sequencing reads, pinned by hash, so a wet-lab read-back is a loop too.
-- **Verdict.** The outcome is `refused:<code>`, `intact` (the unpooled sequence is the data) or `changed` (another sequence that deciphers to another web). The verdict is `supports` when the outcome equals `expect`, else `refutes`. It is computed, never written by the agent.
+- **Verdict.** The outcome is `refused:<code>`, `intact` (the unpooled sequence is the data) or `changed` (another sequence that deciphers to another web). The verdict is `supports` when the outcome equals `expect` (and, for `changed`, the diff changes at most `max` cells), else `refutes`. It is computed, never written by the agent. `max` appears only with `changed`.
+- **Views are exact.** `think`, the hypothesis picture, the read-back view and the diff are block means of `exact_decode` (§3), so a loop replays byte for byte on any machine.
+- **Margins.** `ref/loop.py verify` also prints, for each act, how near its unpool came to refusing: `cover_min` (fewest oligos over a base), `lead_min` (smallest winner-minus-rest vote count; 0 is a tie), `near` (bases won by one vote) and `tied`. Margins are replayed from the act, so they are never written into a frame or the head.
 - **Diff.** `%diff size=<n> changed=<cells>/<n²>` and a `%key` line, then the view1 frame with one character per cell: `=` same level, `+` brighter, `-` darker in the read-back web than in the data's.
 - **No prose.** Every line is a fixed-grammar header or a picture an agent addresses by grid cell. A loop says only what its data and its experiments regenerate.
 - **Head.** The head names the whole loop and is 32 bytes, so it fits a `bytes32`. A `Bases` print `receipt` is the head of the print's read-back loop (`wetwareorg/bases`): its last hypothesis is `expect=intact`, its act is `op=reads` on the print's sequencing reads, and anyone holding the loop, the sequence and the reads can replay it.
@@ -296,7 +315,7 @@ head    := "%head " h_n, h_0 = sha256("loop1"), h_(j+1) = sha256(h_j raw || bloc
 |---|---|
 | D14 | every pinned loop in `web.json` replays byte for byte from its sequence and hashes to its pinned head |
 | D15 | a loop's head equals the §12 chain over its blocks, so changing any byte of any frame changes the head |
-| D16 | every verdict equals `supports` exactly when the replayed outcome equals the hypothesis `expect` |
+| D16 | every verdict equals `supports` exactly when the replayed outcome equals the hypothesis `expect` and, for `changed`, the diff changes at most `max` cells |
 
 ## §13 Stack
 
@@ -440,8 +459,8 @@ record := "%deep1 stages=" n " grid=" grid(w_0) LF
           "%head " h_n LF
 ```
 
-- **Induction.** A stage reads the levels before it as positions on its own grid of 256 levels per axis, so `stage(w, L)` is `decode(w)` read at index `L`. Composing uses only the §3 decode. As in §3, two maths libraries can disagree on a level only where a stage's output lies within rounding error of a half, so a record replays byte for byte on one library; `ref/deep.py` evaluates every stage in the same 4,096-point batches as `decode`. A deep net of n stages is a sine network of 2n hidden layers with a uint8 bottleneck between each pair of stages. Universal approximation (`docs/pin-sources.md` §Theory) is a claim about one stage; composing a stage onto a deep net is the only way to make a deeper one.
-- **Interfaces are bound.** The interface between two stages is a uint8 tensor, so it has one byte form and one root, `out_i`. The chain binds each stage's web root to the interface it wrote, so a 32-byte head fits a `bytes32` and names every stage and every interface (`systems/commit-web.md`). Each link `(root(w_i), out_(i-1), out_i)` has the shape of the statement a ZKML proof certifies, that a committed model produced this output from this input (Chen et al., EuroSys 2024). ZKML computes in fixed point and looks up non-linearities in tables. A uint8 interface fits that, but the binary64 `sin` of §3 does not, so no proof system is pinned and replay is the verifier.
+- **Induction.** A stage reads the levels before it as positions on its own grid of 256 levels per axis, so `stage(w, L)` is `exact_decode(w)` read at index `L`. Composing uses only the §3 exact decode, so a record replays byte for byte on every machine. A deep net of n stages is a sine network of 2n hidden layers with a uint8 bottleneck between each pair of stages. Universal approximation (`docs/pin-sources.md` §Theory) is a claim about one stage; composing a stage onto a deep net is the only way to make a deeper one.
+- **Interfaces are bound.** The interface between two stages is a uint8 tensor, so it has one byte form and one root, `out_i`. The chain binds each stage's web root to the interface it wrote, so a 32-byte head fits a `bytes32` and names every stage and every interface (`systems/commit-web.md`). Each link `(root(w_i), out_(i-1), out_i)` has the shape of the statement a ZKML proof certifies, that a committed model produced this output from this input (Chen et al., EuroSys 2024). ZKML computes in fixed point and looks up non-linearities in tables, as the §3 exact decode does; no proof system is pinned yet, so replay is the verifier.
 - **Refuse, never guess.** A stage that does not fit the interface before it, or a composition of 0 or more than 64 stages, is `bad_stage`. A record off the grammar is `bad_deep`, a head that is not the chain of its lines is `bad_head`, a web that is not the stage it is named for is `root_mismatch`, and a line that does not replay is `mismatch`.
 - **A view.** A record is regenerated from its webs and never read back into one, like a loop (§13, S5).
 - **Sample.** `samples/luma.web` is a 34-byte stage set by hand, not fitted (`ref/deep.py luma`): `H = 1`, `omega0 = 1`, `y = sin(sin(ε c·x)) / ε` with the BT.601 weights `c = (0.299, 0.587, 0.114)` and `ε = 1/64`, so its grid is `256 × 256 × 256` and `d = 1`. `samples/astronaut-64.luma.deep` composes the sample web with it. The two-stage deep net renders the astronaut's luma at 32.47 dB against the BT.601 luma of the source, and its head is pinned in `web.json` `composition`.

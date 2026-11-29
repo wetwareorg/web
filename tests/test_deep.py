@@ -62,12 +62,12 @@ class Compose(unittest.TestCase):
         cls.luma = deep.luma()
 
     def test_depth_one_is_the_web(self):  # C1
-        self.assertTrue(np.array_equal(deep.compose([self.web])[0], web.decode(self.web)))
+        self.assertTrue(np.array_equal(deep.compose([self.web])[0], web.exact_decode(self.web)))
 
     def test_step_reads_the_next_decode(self):  # C2
         small = web.pack((4, 4), 1, 1, 1, [np.zeros((2, 1)) + 0.01, np.zeros(1), np.ones((1, 1)), np.zeros(1), np.full((1, 1), 50.0), np.zeros(1)])
-        prev = web.decode(small)
-        table = web.decode(negate())[:, 0]
+        prev = web.exact_decode(small)
+        table = web.exact_decode(negate())[:, 0]
         self.assertTrue(np.array_equal(deep.compose([small, negate()])[1][..., 0], table[prev[..., 0]]))
 
     def test_induction(self):  # C2

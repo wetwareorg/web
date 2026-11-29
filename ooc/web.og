@@ -1,11 +1,11 @@
 ::meta
 title: web route and file index
-version: 8
-updated: 2026-11-28
+version: 9
+updated: 2026-11-29
 domain: web|shallow-nn|universal-approximator|deep-by-composition|media|on-chain|dna-primitive|stack|tensor-map
 scope: all
 governs: docs/follow-agent-contract.md
-checksum: sha256:a53f90ac43bfdf9bb7eef5e3ccae8dcb85dcc3fcd6e29e5dbcead90c9a3b9ea2
+checksum: sha256:b2513f19058c620e55b581d26697823d78beeb6bab2c77ec08fa99b6bf522409
 ::end
 
 ::schema
@@ -23,13 +23,14 @@ contract | stage | all | 1.00 | .web, web1, bytes, decode, root, refusals, fidel
 pins | stage | all | 1.00 | cybenko-1989, hornik-1991, siren, coin, functa, dwsnets, zkml-2024, bt601, astronaut@88431cd9
 cyber | stage | all | 0.50 | receptive-field, sinusoid-basis, closed-loop, hypothesis
 encode | skill | encoder | 1.00 | sine-2x64, adam, binary16, seed, not-normative
-decode | skill | decoder | 1.00 | binary64, round-half-even, psnr, root-check
+decode | skill | decoder | 1.00 | binary64, exact-decode, q30, sine-table, round-half-even, psnr, root-check
 commit | system | committer | 1.00 | bytes32-root, calldata, commit-reveal, chain-null, 145544-gas
 web1:3add10e021a62cdaabe4ea71fc077d45543ff5f6d91e8ab2a664cc9a79dd0d89 | web | all | 1.00 | astronaut-64, 9110-bytes, psnr-31.18
 dna1 | system | all | 1.00 | synthetic-dna, rotating-code, no-homopolymer, bases-root, D1-D4, D6
 pool1 | system | all | 1.00 | oligo-pool, 117nt, 4x-overlap, index-parity, revcomp, majority-vote, D7-D11
 deep1 | system | all | 1.00 | composition, induction, shallow-to-deep, 256-level-interface, stage-chain, deep-head, zkml-link, C1-C5
-loop1 | system | all | 1.00 | pseudovisual-cot, think, hypothesis, act, observe, diff, hash-chain, print-receipt, D14-D16
+loop1 | system | all | 1.00 | pseudovisual-cot, think, hypothesis, act, observe, diff, changed-max, exact-views, vote-margins, hash-chain, print-receipt, D14-D16
+tune | system | all | 1.00 | tinker-api, trainer, forward-backward, optim-step, adamw, lora, adapter, merge, state, U1-U5
 tmap1 | system | all | 1.00 | tensor-map, .tmap, tensorflow-DataType, TensorProto, tensor-root, exact-or-view, T1-T4
 kline1 | system | all | 1.00 | k-line, composition-function, induction, grow, utility-psnr, recall-2-targets, kline-head, L1-L5
 klines | memory | all | 1.00 | k-line, minsky-1980, replicated, refuse-never-guess, computed-verdict, exact-or-view, one-root-rule, replay-normative, machine-is-data, pin-never-vendor, finalized-block, specbase-shape, K1-K9
@@ -50,7 +51,7 @@ Read DISCLAIMER before any node.
 
 ::node [id=contract type=stage confidence=1.00 scope=all updated=2026-11-26]
 ::dense
-media|web|root|render|fidelity|web1-bytes|decode-binary64|refusals|W1-W8
+media|web|root|render|fidelity|web1-bytes|decode-binary64|exact-decode-q30|refusals|W1-W8
 ::end
 ::full
 Load docs/follow-agent-contract.md.
@@ -63,6 +64,7 @@ Load docs/follow-agent-contract.md.
 ->[:precedes] decode
 ->[:precedes] cyber
 ->[:precedes] deep1
+->[:precedes] tune
 ->[:refuses] bad_magic
 ->[:refuses] bad_header
 ->[:refuses] truncated
@@ -213,7 +215,7 @@ Load docs/follow-agent-contract.md §16. samples/astronaut-64.luma.deep composes
 
 ::node [id=loop1 type=system confidence=1.00 scope=all updated=2026-11-26]
 ::dense
-ref=ref/loop.py|think=view1|hypothesis=view1,refused:code|act=lose,damage,reads>unpool>decipher|observe=view1+diff|verdict=computed|head=sha256-chain|bases-receipt|D14-D16
+ref=ref/loop.py|think=view1|hypothesis=view1,refused:code,changed<=max|views=exact_decode|margins=verify-only|act=lose,damage,reads>unpool>decipher|observe=view1+diff|verdict=computed|head=sha256-chain|bases-receipt|D14-D16
 ::end
 ::full
 Load docs/follow-agent-contract.md §12. samples/astronaut-64.loop.txt is the sample loop over samples/astronaut-64.fa; its head is pinned in web.json.
@@ -225,6 +227,25 @@ Load docs/follow-agent-contract.md §12. samples/astronaut-64.loop.txt is the sa
 ->[:refuses] bad_head
 ->[:refuses] mismatch
 ->[:refuses] hash_drift
+::end
+::end
+
+::node [id=tune type=system confidence=1.00 scope=all updated=2026-11-29]
+::dense
+ref=ref/tune.py|Trainer=binary32|forward_backward=accumulate-mse-grads|optim_step=adamw|fresh,from_web,lora,from_state|save_weights=web|save_state,save_adapter=tmap1|merge=binary64>pack|defaults=encode-bytes|U1-U5
+::end
+::full
+Load docs/follow-agent-contract.md §15. samples/astronaut-64.r8.adapter.tmap merges onto samples/astronaut-64.web to the root web.json tune pins.
+::end
+::edges
+->[:requires] contract
+->[:requires] tmap1
+->[:refuses] no_gradients
+->[:refuses] root_mismatch
+->[:refuses] kind_mismatch
+->[:refuses] bad_map
+->[:refuses] shape_mismatch
+->[:refuses] exists
 ::end
 ::end
 
@@ -320,5 +341,6 @@ v5=tmap1-tensor-maps|tensorflow-DataType|S7|T1-T4
 v6=k-line-register|replicated-moves|K1-K9
 v7=deep1-composition|stage-chain|C1-C5|cgr1-and-qr-excised
 v8=kline1-compositions-as-klines|grow-by-induction|coffee-64-sample|L1-L5
+v9=exact-decode-q30|loop1-changed-max|vote-margins|tune-node|graph-backlinks
 ::end
 ::end

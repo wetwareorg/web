@@ -151,6 +151,39 @@ class Loop(unittest.TestCase):
             self.assertNotIn("-", text.split("%diff")[1].split("\n", 3)[3].strip("+-\n|"))
             self.assertEqual(loop.verify(text, self.seq, base), [(2, "refutes")])
 
+    def test_changed_within_max(self):  # D16
+        w = web.unpack(path("samples/astronaut-64.web").read_bytes())
+        other = web.pack(w["grid"], w["d_out"], w["hidden"], w["omega0"], w["params"][:5] + [w["params"][5] + 0.25])
+        reads = dna.pool(dna.encipher(other), 0)
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            (base / "reads.fa").write_text("".join(f">r{i}\n{r}\n" for i, r in enumerate(reads)))
+            h = hashlib.sha256((base / "reads.fa").read_bytes()).hexdigest()
+            act = {"op": "reads", "file": 0, "sha256": h, "path": "reads.fa"}
+            text = loop.run(self.seq, [{"hypothesis": {"expect": "changed", "max": 16, "size": 4}, "act": act}], base)
+            self.assertIn("%frame 0 hypothesis expect=changed max=16 size=4\n", text)
+            changed = int(text.split("%diff size=4 changed=")[1].split("/")[0])
+            self.assertGreater(changed, 0)
+            self.assertEqual(loop.verify(text, self.seq, base), [(2, "supports")])
+            text = loop.run(self.seq, [{"hypothesis": {"expect": "changed", "max": changed - 1, "size": 4}, "act": act}], base)
+            self.assertEqual(loop.verify(text, self.seq, base), [(2, "refutes")])
+        text = loop.run(self.seq, [{"hypothesis": {"expect": "changed", "max": 16, "size": 4}, "act": {"op": "lose", "file": 0, "oligos": "1"}}])
+        self.assertIn("outcome=intact", text)
+        self.assertEqual(loop.verify(text, self.seq), [(2, "refutes")])
+
+    def test_max_only_with_changed(self):
+        for h in ({"expect": "changed", "size": 4}, {"expect": "changed", "max": 17, "size": 4}, {"expect": "intact", "max": 1, "size": 4}, {"expect": "refused:gap", "max": 0, "size": 1}):
+            with self.subTest(h=h):
+                refuses(self, "bad_loop", loop.run, self.seq, [{"hypothesis": h, "act": {"op": "lose", "file": 0, "oligos": "1"}}])
+
+    def test_margins_are_replayed_not_hashed(self):
+        margins = loop.diagnose(self.text, self.seq)
+        self.assertEqual([i for i, _ in margins], [i for i, _ in loop.verify(self.text, self.seq)])
+        self.assertEqual(margins[0][1]["tied"] > 0, True)
+        self.assertEqual(margins[1][1]["tied"], 0)
+        self.assertEqual(margins[2][1], {"refused": "gap"})
+        self.assertNotIn("lead_min", self.text)
+
     def test_view_is_text(self):
         v = loop.view(path("samples/astronaut-64.web").read_bytes(), 8)
         rows = [line for line in v if line.startswith("|")]

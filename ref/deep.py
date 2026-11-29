@@ -2,7 +2,7 @@
 
 Needs only Python 3.10+, numpy and `ref/web.py`. A one-stage deep net is a web. A deep net of n + 1
 stages feeds the levels of the first n to one more web, read on that web's own grid of 256 levels per
-axis, so composing uses nothing but the §3 decode. Each stage's web root and output levels are hashed
+axis, so composing uses nothing but the §3 exact decode. Each stage's web root and output levels are hashed
 into a chain whose 32-byte head names the composition.
 """
 
@@ -19,7 +19,7 @@ import web  # noqa: E402
 
 TAG = b"deep1"
 LEVELS = 256  # an interface is uint8 levels, so a later stage's grid is 256 per axis
-AXIS = np.linspace(-1.0, 1.0, LEVELS)  # the §3 axis of size 256: level l sits at AXIS[l]
+AXIS = web.exact_axis(LEVELS)  # the §3 axis of size 256 in Q30: level l sits at AXIS[l]
 MAX_STAGES = 64
 HEADER = re.compile(r"%deep1 stages=(0|[1-9][0-9]?) grid=([1-9][0-9]*(?:x[1-9][0-9]*){0,2})")
 STAGE = re.compile(r"%stage (0|[1-9][0-9]*) web=([0-9a-f]{64}) d=([13]) out=([0-9a-f]{64})")
@@ -43,13 +43,13 @@ def stage_shapes(blobs):
 def compose(blobs):
     """[levels of stage 0, ..., levels of stage n-1], each uint8 of shape grid of stage 0 + (d,)."""
     ws = stage_shapes(blobs)
-    out = [web.decode(blobs[0])]
+    out = [web.exact_decode(blobs[0])]
     for w in ws[1:]:
         prev = out[-1]
         x = AXIS[prev.reshape(-1, prev.shape[-1])]
         y = np.empty((len(x), w["d_out"]), np.uint8)
         for i in range(0, len(x), web.DECODE_ROWS):
-            y[i : i + web.DECODE_ROWS] = web.to_levels(web.forward(x[i : i + web.DECODE_ROWS], w["params"], w["omega0"]))
+            y[i : i + web.DECODE_ROWS] = web.exact_forward(x[i : i + web.DECODE_ROWS], w["params"], w["omega0"])
         out.append(y.reshape(*prev.shape[:-1], w["d_out"]))
     return out
 
