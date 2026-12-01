@@ -53,6 +53,7 @@ Across the wetware stack, DNA means one thing: a single sequence over `ACGT`, na
 | `arr<oligo>` (`pool1`) | web | pool digest |
 | deep net (`deep1`) | web | deep head |
 | K-line (`kline1`) | web | K-line head |
+| interaction surface (`surface1`) | web | DAH root & 112-byte `O(x)` |
 | chain of thought (`loop1`) | web | loop head |
 | build plan (`.tess`) | [tesseract](https://github.com/wetwareorg/tesseract) | plan root |
 | any object above, as tensors (`.tmap`) | web ([`tensor.md`](tensor.md)) | tensor root |
@@ -126,6 +127,15 @@ python ref/compose.py verify samples/luma.kline --stages samples/luma.web \
   --use samples/astronaut-64.png samples/astronaut-64.web --use samples/coffee-64.png samples/coffee-64.web
 ```
 
+## Interaction surfaces: `surface1`
+
+A `surface1` ledger (contract §18, [`ref/surface.py`](ref/surface.py)) promotes shallow UAT webs into arbitrary `(state, action) -> next_state` interaction surfaces on WET-162's `join-semilattice::DAH` (`%og-dah/1`). An untrusted Gödel-machine **Generator** proposes `rewrite` (LoRA merge), `compose` (`deep1`/`kline1`), and `interact` (Q30 `exact_forward`) transitions with private `O_top` witnesses; a deterministic von Neumann **Critic** replays each witness, enforces D1–D4 acyclicity and strict utility gain, joins admitted deltas via `⊔`, and emits the 112-byte Observer World commitment `O(x)` accepted by `wetwareorg/helix/critic/guest` and `wetwareorg/bases/src/Bases.sol::anchorDah`.
+
+```sh
+python ref/surface.py check samples/astronaut-64.surface.txt
+python ref/surface.py head  samples/astronaut-64.surface.txt
+```
+
 ## What is in this repository
 
 | Path | What it covers |
@@ -147,6 +157,7 @@ python ref/compose.py verify samples/luma.kline --stages samples/luma.web \
 | [`ref/dna.py`](ref/dna.py) | The `dna1` cipher and `pool1` oligos: web ↔ synthetic DNA. |
 | [`ref/deep.py`](ref/deep.py) | The `deep1` composition: shallow webs into a deep net, interfaces hash-chained. |
 | [`ref/compose.py`](ref/compose.py) | The `kline1` K-lines: compositions recalled once they worked twice, deep nets grown by induction. |
+| [`ref/surface.py`](ref/surface.py) | The `surface1` UAT interaction surfaces: `%og-dah/1` join-semilattice DAH, Generator vs Critic loop, 112-byte `O(x)`. |
 | [`ref/loop.py`](ref/loop.py) | The `loop1` pseudovisual chain of thought: think, hypothesize, act, observe. |
 | [`web.json`](web.json) | Pins for the sample: source hash, web root, size and PSNR, and its DNA sequence. |
 | [`ooc/web.og`](ooc/web.og) | A compact map of the files, for agents that traverse links. |

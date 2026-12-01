@@ -53,7 +53,11 @@ read(R):
 
 ## Composition
 
-A deep net (contract §16) is committed as its 32-byte head. Each stage web is committed by its own root, as above, and the head binds those roots to the interface roots in order. A reader fetches every stage by root, checks each one, and replays the record: `ref/deep.py verify` refuses `root_mismatch` for a wrong stage and `mismatch` for an interface that does not replay. A proof of each stage would let a reader check an interface without the weights (ZKML, `docs/pin-sources.md` §Composition). No proof system is pinned, so replay is the only check.
+A deep net (contract §16) is committed as its 32-byte head. Each stage web is committed by its own root, as above, and the head binds those roots to the interface roots in order. A reader fetches every stage by root, checks each one, and replays the record: `ref/deep.py verify` refuses `root_mismatch` for a wrong stage and `mismatch` for an interface that does not replay. A proof of each stage would let a reader check an interface without the weights (ZKML, `docs/pin-sources.md` §Composition).
+
+## Interaction surfaces (`surface1`)
+
+An interaction surface (contract §18) commits transitions over a `join-semilattice::DAH` (`%og-dah/1`) through the 112-byte Observer World public projection `O(x) = (version=2, observer_tag, prev_root, delta_root, next_root, max_rank)`. Private `O_top` witnesses (`surface.guest_witness`) stay local to the SP1 RV32IM Critic (`wetwareorg/helix/critic/guest`); only `O(x)` and its BN254 Groth16 proof are submitted to `wetwareorg/bases/src/Bases.sol::anchorDah(programVKey, publicValues, proofBytes)` once a contract address is pinned (`web.json` `chain` remains `null`).
 
 ## Cost
 
