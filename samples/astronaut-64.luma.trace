@@ -1,4 +1,4 @@
-%trace1 steps=2 grid=64x64 target=0fa0f11970eca872d6391f95c6914866663b065a624289b28b1a0fed0dc9d9a3 critic=a4e9fde3572b7a83b2a45fbcc4eb71909ebf2021c703cd5e2fa007a63695e252
+%trace1 steps=2 grid=64x64 target=0fa0f11970eca872d6391f95c6914866663b065a624289b28b1a0fed0dc9d9a3 critic=69c39f01a21af437323ab6520e37b8b15ec1d129da405c1c0f49c5cd26636990
 %target size=16
 +----------------+
 |:+**##**###%+=*+|

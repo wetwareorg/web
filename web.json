@@ -164,15 +164,15 @@
     "reference": "ref/trace.py",
     "spec": "docs/follow-agent-contract.md §19",
     "critic": {
-      "id": "a4e9fde3572b7a83b2a45fbcc4eb71909ebf2021c703cd5e2fa007a63695e252",
-      "program": "trace1-critic/1 recall=2 utility=psnr-2dp rises=strict size=16"
+      "id": "69c39f01a21af437323ab6520e37b8b15ec1d129da405c1c0f49c5cd26636990",
+      "program": "trace1-critic/1 recall=2 uses=replayed utility=psnr-2dp rises=strict size=16"
     },
-    "task": "the klines task: BT.601 luma of samples/astronaut-64.png; klines offered: samples/luma.kline, samples/astronaut-64.luma-curve.kline",
+    "task": "the klines task: BT.601 luma of samples/astronaut-64.png; klines offered: samples/luma.kline, samples/astronaut-64.luma-curve.kline, each with its klines uses replayed",
     "records": [
       {
         "name": "astronaut-64-luma",
         "path": "samples/astronaut-64.luma.trace",
-        "sha256": "0e60dba322c71e689e2cd189d0325892c56a49c45378119f1c58faf4031e1b6f",
+        "sha256": "be6ef387c1ede6582d966a6dfa09e27825dc5bc55d01bc1fc8cbc1092a6511e4",
         "steps": [
           "samples/astronaut-64.web",
           "samples/luma.web"
@@ -188,7 +188,7 @@
       {
         "name": "astronaut-64-luma-curve",
         "path": "samples/astronaut-64.luma-curve.trace",
-        "sha256": "07a6de1fbc0eba3449e5e4bc9a1704a64d3258412a5f5a870d8f115d77a7b6a5",
+        "sha256": "5cc51ede96821cb685aa18aae457dfa3f2a0b04141530bd4cf71ce4663500729",
         "steps": [
           "samples/astronaut-64.web",
           "samples/luma.web",

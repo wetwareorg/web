@@ -145,7 +145,8 @@ A `trace1` record (contract §19, [`ref/trace.py`](ref/trace.py)) reads a deep n
 
 ```sh
 python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png \
-  samples/astronaut-64.web samples/luma.web --kline samples/luma.kline
+  samples/astronaut-64.web samples/luma.web \
+  --kline samples/luma.kline samples/astronaut-64.png samples/astronaut-64.web samples/coffee-64.png samples/coffee-64.web
 python ref/trace.py head samples/astronaut-64.luma-curve.trace
 ```
 

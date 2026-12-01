@@ -26,7 +26,7 @@ import web  # noqa: E402
 TAG = b"trace1"
 STEP_TAG = b"step1"
 SIZE = 16  # every view in a trace is SIZE x SIZE cells
-CRITIC = f"trace1-critic/1 recall={compose.RECALL} utility=psnr-2dp rises=strict size={SIZE}"
+CRITIC = f"trace1-critic/1 recall={compose.RECALL} uses=replayed utility=psnr-2dp rises=strict size={SIZE}"
 CRITIC_ID = hashlib.sha256(CRITIC.encode("ascii")).hexdigest()
 REFUSALS = ("not_kline", "no_gain")
 H64 = r"[0-9a-f]{64}"
@@ -101,13 +101,16 @@ def steps(blobs, target):
 
 def judge(blobs, utilities, klines):
     """The Type 2 commit rule: (head source, refusal). The steps after the first must each raise utility (no_gain)
-    and must be the stages of a recalled K-line (not_kline); `klines` are kline1 texts, each checked here."""
+    and must be the stages of a recalled K-line (not_kline). `klines` are recall witnesses [(kline1 text, uses)],
+    `uses` as `compose.verify` takes them: a K-line naming these steps counts only after every use replays here."""
     if len(blobs) < 2 or not compose.supports(utilities):
         return None, "no_gain"
     want = compose.head(blobs[1:])
-    for text in klines:
-        if compose.check_head(text) == want and compose.recalled(text):
-            return want, None
+    for text, uses in klines:
+        if compose.check_head(text) == want:
+            compose.verify(text, blobs[1:], uses)
+            if compose.recalled(text):
+                return want, None
     return None, "not_kline"
 
 
@@ -206,7 +209,8 @@ def main(argv=None):
         p.add_argument("trace")
         p.add_argument("png", help="the source whose luma is the target")
         p.add_argument("webs", nargs="+")
-        p.add_argument("--kline", nargs="+", default=[], help="kline1 records the critic may recall")
+        p.add_argument("--kline", nargs="+", action="append", default=[], metavar="KLINE PNG WEB",
+                       help="a kline1 record the critic may recall, then each of its uses: the PNG whose luma is the target and its input webs, comma-separated")
     sub.add_parser("head", help="check step ids and the chain only, without the webs").add_argument("trace")
     a = ap.parse_args(argv)
     try:
@@ -217,7 +221,12 @@ def main(argv=None):
             return 0
         blobs = [Path(p).read_bytes() for p in a.webs]
         target = compose.luma_target(web.read_png(a.png))
-        klines = [Path(k).read_bytes().decode("ascii") for k in a.kline]
+        klines = []
+        for k, *us in a.kline:
+            if len(us) % 2:
+                raise web.Refusal("bad_kline", f"{k}: uses come in PNG WEB pairs")
+            uses = [([Path(w).read_bytes() for w in ws.split(",")], compose.luma_target(web.read_png(png))) for png, ws in zip(us[::2], us[1::2])]
+            klines.append((Path(k).read_bytes().decode("ascii"), uses))
         if a.cmd == "run":
             text = record(blobs, target, klines)
             compose.write(a.trace, text.encode("ascii"))

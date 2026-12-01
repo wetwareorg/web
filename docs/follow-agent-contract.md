@@ -566,7 +566,7 @@ r_(i+1)        = sha256(r_i || s_i)                       # the Type 2 chain
 commit(trace)  = r_n          if n >= 2, supports(u_0 .. u_n) and K(w_1 .. w_n) is recalled
                = refused:no_gain   if n < 2 or a step after the first does not raise utility
                = refused:not_kline otherwise
-critic         = sha256(ascii("trace1-critic/1 recall=2 utility=psnr-2dp rises=strict size=16"))
+critic         = sha256(ascii("trace1-critic/1 recall=2 uses=replayed utility=psnr-2dp rises=strict size=16"))
 ```
 
 ```text { type: notebook.cell }
@@ -580,7 +580,7 @@ step    := "%step " i " web=" root " in=" in_i " out=" out_i " d=" d " utility="
 ```
 
 - **Steps are committed, traces are earned.** `s_i` depends only on the web and the interfaces it joins, never on the target or the trace around it, so one Type 1 step is the same hash in every trace that takes it. A refused trace keeps every step and its pictures; only its head is withheld.
-- **The critic is fixed and recomputes.** The verifier is pinned by `critic` in the header. It replays every stage, recomputes every utility and every view, checks each offered K-line's head and recall, and accepts nothing the generator claims (research `graph-scaling-laws.md` §9 R13). A trace naming another critic is `bad_trace`.
+- **The critic is fixed and recomputes.** The verifier is pinned by `critic` in the header. It replays every stage, recomputes every utility and every view, checks each offered K-line's head, replays every one of its uses (a K-line is offered with the inputs and targets of its uses, so forged recall evidence is refused `mismatch`) and checks its recall, and accepts nothing the generator claims (research `graph-scaling-laws.md` §9 R13). A trace naming another critic is `bad_trace`.
 - **Type 1, then Type 2.** A step is the cheap check; a trace is the escalation, paid only when a recalled K-line says the escalation worked before (research §8 R8–R9). The kline named on a committed trace is the §17 head of steps 1..n.
 - **A view.** A trace holds roots, levels and counts, never bases (S4), and is never read back as data (S5).
 
@@ -590,7 +590,7 @@ step    := "%step " i " web=" root " in=" in_i " out=" out_i " d=" d " utility="
 | Y2 | step `i`'s `out` is the §16 interface root of stage `i`, its `in` is step `i-1`'s `out` (or `in_0`), and its id does not depend on the target or the trace |
 | Y3 | a trace is committed if and only if it has at least two steps, every step after the first raises utility, and an offered K-line with head `K(w_1 .. w_n)` is recalled; a committed trace names that head |
 | Y4 | the head binds the target and every step id; changing either changes the head |
-| Y5 | a claimed utility, view, diff or verdict that the critic does not recompute is refused `mismatch`; withdrawing the K-line that committed a trace makes its replay refuse |
+| Y5 | a claimed utility, view, diff or verdict, in the trace or in an offered K-line's uses, that the critic does not recompute is refused `mismatch`; withdrawing the K-line that committed a trace makes its replay refuse |
 | Y6 | every malformed record is refused `bad_trace`, `bad_head`, `bad_stage`, `root_mismatch` or `shape_mismatch` |
 
 ## Citations
@@ -621,7 +621,7 @@ step    := "%step " i " web=" root " in=" in_i " out=" out_i " d=" d " utility="
 - `python ref/compose.py verify samples/luma.kline --stages samples/luma.web --use samples/astronaut-64.png samples/astronaut-64.web --use samples/coffee-64.png samples/coffee-64.web` refuses, or prints a head other than `web.json` `klines` (§17).
 - `python ref/tune.py merge samples/astronaut-64.web samples/astronaut-64.r8.adapter.tmap out.web` writes a web whose root is not `web.json` `tune` `merged` (§15).
 - `python ref/surface.py head samples/astronaut-64.surface.txt` refuses, or prints a `dah_root` other than `web.json` `surfaces` (§18).
-- `python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png samples/astronaut-64.web samples/luma.web --kline samples/luma.kline` refuses, or prints a head other than `web.json` `traces`; or the luma+curve trace is committed (§19).
+- `python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png samples/astronaut-64.web samples/luma.web --kline samples/luma.kline samples/astronaut-64.png samples/astronaut-64.web samples/coffee-64.png samples/coffee-64.web` refuses, or prints a head other than `web.json` `traces`; or the luma+curve trace is committed (§19).
 
 ## Licence
 

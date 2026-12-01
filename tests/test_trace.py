@@ -32,7 +32,8 @@ def refuses(test, code, fn, *args, **kw):
 
 
 TARGET = compose.luma_target(web.read_png(path("samples/astronaut-64.png")))
-KLINES = [path(k["path"]).read_text("ascii") for k in PINS["klines"]["kline"]]
+USES = [([blob(u["input"])], compose.luma_target(web.read_png(path(u["media"])))) for u in PINS["klines"]["uses"]]
+KLINES = [(path(k["path"]).read_text("ascii"), USES) for k in PINS["klines"]["kline"]]
 ASTRO, LUMA, CURVE = blob("samples/astronaut-64.web"), blob("samples/luma.web"), blob("samples/astronaut-64.curve.web")
 
 
@@ -90,7 +91,13 @@ class Commit(unittest.TestCase):  # Y3
         self.assertIsNone(trace.head(trace.record([ASTRO, LUMA], TARGET)))
         self.assertEqual(trace.parse(trace.record([ASTRO, LUMA], TARGET))[2], "not_kline")
         one_use = compose.record([LUMA], [compose.use([ASTRO], [LUMA], TARGET)])
-        self.assertEqual(trace.parse(trace.record([ASTRO, LUMA], TARGET, [one_use]))[2], "not_kline")
+        self.assertEqual(trace.parse(trace.record([ASTRO, LUMA], TARGET, [(one_use, USES[:1])]))[2], "not_kline")
+
+    def test_forged_recall_is_refused(self):  # Y5
+        forged = KLINES[1][0].replace("34.42", "35.00")
+        self.assertTrue(compose.recalled(forged))
+        refuses(self, "mismatch", trace.record, [ASTRO, LUMA, CURVE], TARGET, [(forged, USES)])
+        refuses(self, "mismatch", trace.record, [ASTRO, LUMA], TARGET, [(KLINES[0][0], USES[:1])])
 
     def test_needs_gain(self):
         self.assertEqual(trace.parse(trace.record([ASTRO], TARGET, KLINES))[2], "no_gain")
