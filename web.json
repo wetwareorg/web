@@ -7,6 +7,7 @@
   "stack": "docs/organize-stack.md",
   "tensor": "tensor.md",
   "deep": "ref/deep.py",
+  "surface": "ref/surface.py",
   "spec": "docs/follow-agent-contract.md",
   "reference": "ref/web.py",
   "chain": null,
@@ -116,7 +117,37 @@
       { "kind": "loop", "of": "samples/astronaut-64.loop.txt", "root": "14fcc796a9925baccc2771a403bd91dc5d89f794ff20ea27fb191a7f2b082d1e", "bytes": 457, "exact": false },
       { "kind": "deep", "of": "samples/astronaut-64.luma.deep", "root": "d2fa03a2b5c2f5659dfc66354c731ef7c4f7e1bfa4d3f37114002bc0c889aacb", "bytes": 282, "exact": false },
       { "kind": "kline", "of": "samples/luma.kline", "root": "21ac8d0c56493dc190129eb319af36c01c85e3a882714790409b09447bed648c", "bytes": 321, "exact": false },
-      { "kind": "kline", "of": "samples/astronaut-64.luma-curve.kline", "root": "3a294e12d7a6b26c82e86b96da740c678996155814b5351294d41ba14c176134", "bytes": 385, "exact": false }
+      { "kind": "kline", "of": "samples/astronaut-64.luma-curve.kline", "root": "3a294e12d7a6b26c82e86b96da740c678996155814b5351294d41ba14c176134", "bytes": 385, "exact": false },
+      { "kind": "surface", "of": "samples/astronaut-64.surface.txt", "root": "919e36940ae2c2438aece297cfc8bd646541866cd9167f4cf730b9a096ac9daa", "bytes": 864, "exact": false }
+    ]
+  },
+  "surfaces": {
+    "format": "surface1",
+    "schema": "og-dah/1",
+    "reference": "ref/surface.py",
+    "spec": "docs/follow-agent-contract.md §18",
+    "records": [
+      {
+        "name": "astronaut-64-surface",
+        "path": "samples/astronaut-64.surface.txt",
+        "sha256": "1254c017dca186c282715a7fc17adc205d0cf3458b4ca2130f43a13fd3ffd7c0",
+        "dah_root": "9128a3699d28ea07b0d382989c35d73dfcb98f84caf1804f5d2e72ad987fbf9a",
+        "max_rank": 2,
+        "vertices": 9,
+        "edges": 3,
+        "verdicts": [
+          ["rewrite", "admitted"],
+          ["compose", "admitted"],
+          ["compose", "refused:no_gain"],
+          ["interact", "admitted"]
+        ],
+        "ox_sha256": [
+          "9263fba43f4f2206a3ed4b6d24003e7465171064d34fc74debd1e5ccca5e4d33",
+          "eca344747076fac2b4e8a09255cb26c92a061e61a0f70c0d86d9b8081b39328d",
+          null,
+          "f8e3677c7b8a00901e29cca5c2d57ad72ba51e801fda6dcaec2b192460feeded"
+        ]
+      }
     ]
   },
   "tune": {

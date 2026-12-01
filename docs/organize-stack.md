@@ -33,6 +33,7 @@ wetwareorg
   web         .web   shallow network     │      │
               deep1  deep net, composed  │      │          deep1 §16
               kline1 K-line, recalled    │      │          kline1 §17
+              surface1 UAT DAH surface   │      │          surface1 §18 (%og-dah/1, O(x))
               .dna   sequence  ◀─────────┘      │          (the primitive; this repository defines it)
                      oligos  arr<oligo>         │          pool1 §10
                      loop                       │          loop1 §12
@@ -48,6 +49,7 @@ wetwareorg
 | oligo pool | `web` | `arr<oligo>`, 117-nt indexed oligos | `sha256` of the pool file, plus the sequence root it rebuilds (§10) | `pool`, exact |
 | deep net | `web` | `deep1` record, webs composed stage by stage | **deep head**, the chain over stage web roots and interface roots (§16) | `deep`, view |
 | K-line | `web` | `kline1` record, a composition function and the uses it raised | **K-line head**, the chain over its stage web roots (§17) | `kline`, view |
+| interaction surface | `web` | `surface1` record, `join-semilattice::DAH` of UAT surfaces & Generator vs Critic rounds | **DAH root** (`%og-dah/1`) and 112-byte `O(x)` commitment (§18) | `surface`, view |
 | loop | `web` | `loop1` pseudovisual chain of thought | **head**, the frame hash chain (§12) | `loop`, view |
 | build plan | `tesseract` | `.tess`, a tree of parts for one target | **plan root** `sha256` of the canonical plan bytes; its target is a sequence root | `plan` (tesseract) |
 | chromosome token | `bases` | one ERC-721, 1 base … n bases | **chain root** `sha256(salt \|\| ascii(seq))` and the length in bases; print `receipt` is a loop head | `token` (bases) |
@@ -77,6 +79,8 @@ flowchart LR
     S -->|pool1| O["arr&lt;oligo&gt;"]
     O -->|unpool| S
     W -->|deep1| D[deep net]
+    W -->|surface1| U["DAH surface / O(x)"]
+    U -->|anchorDah| T
     S -.->|view| L[loop1]
     S -->|tess1| P[.tess plan]
     P -->|assemble| S

@@ -183,6 +183,13 @@ Agents match on codes, never on message text.
 | `bad_stage` | a deep1 composition has 0 or more than 64 stages, a stage's grid is not 256 per channel of the stage before, or a record names other stages than the webs given (§16) |
 | `bad_deep` | a deep1 record breaks the §16 grammar: header, stage count, numbering or fields (§16) |
 | `bad_kline` | a kline1 record breaks the §17 grammar: header, stage or use count, numbering, fields, or a use without one utility per prefix (§17) |
+| `bad_surface` | a surface1 record or proposal breaks the §18 grammar, version, vertex/edge ids, or `O(x)` field (§18) |
+| `rank_violation` | a DAH hyperedge has a target with `rank(target) <= max(rank(source))` (§18, D1) |
+| `empty_sources` | a DAH hyperedge has no sources (§18, D2) |
+| `empty_targets` | a DAH hyperedge has no targets (§18, D2) |
+| `unknown_vertex` | a DAH hyperedge or proposal references a vertex id absent from the DAH (§18, D3) |
+| `unsorted_or_dup` | a DAH hyperedge's sources or targets are not strictly ascending by 32-byte value (§18, D4) |
+| `no_gain` | a Generator self-rewrite or targeted composition does not strictly raise utility (§18) |
 | `no_gradients` | an optimizer step is asked for before any gradients were accumulated (§15) |
 
 ## §6 Fidelity
@@ -517,6 +524,32 @@ grow(D, t, klines, library):                                          # inductio
 | L4 | `grow` activates no K-line that is not recalled |
 | L5 | every refused record returns a §5 code and no head |
 
+## §18 Interaction surfaces `surface1`
+
+`surface1` promotes the ledger of shallow UAT networks (`.web`, `deep1`, `kline1`, `tune`) to an arbitrary **interaction surface** backed by `join-semilattice::DAH` (`%og-dah/1`, `wetwareorg/catalog/systems/dah-2.md`) under the Generator/Critic split (ASSUME RSI; ASSUME P==NP). `ref/surface.py` is the reference; replay is normative.
+
+```text { type: notebook.cell }
+vid(id, rank, payload)   = sha256("og-dah-v/1\0" || lp(utf8(id)) || u64_be(rank) || payload)
+eid(label, S, T, proof)  = sha256("og-dah-e/1\0" || lp(utf8(label)) || lp32(S) || lp32(T) || proof)
+dah_root(V, E)           = sha256("og-dah-root/1\0" || lp32(sort(V)) || lp32(sort(E)))
+G_1 ⊔ G_2                = (V_1 ∪ V_2, E_1 ∪ E_2)                 # associative, commutative, idempotent
+O(x)                     = u32_be(2) || u32_be(tag) || dah_root(G) || dah_root(Δ) || dah_root(G ⊔ Δ) || u64_be(max_rank)   # 112 bytes
+interact(S, A, w)        = exact_forward(AXIS[concat(S, A)], w)    # grid(w) = (256,) * (d_S + d_A), Q30 integers
+```
+
+- **Arbitrary UAT interaction.** Any shallow `.web` with `grid = (256,) * (d_S + d_A)` is a universal approximator over `(state, action)` pairs evaluated in Q30 integers (`§3 exact_forward`). When `action` is absent (`d_A = 0`), `interact` reduces to a single `deep1` stage (§16). No deeper file format is introduced.
+- **Generator (`GodelMachine`, `%GPU-RSI`) vs Critic (`VonNeumannCritic`, `%CPU-web3`).** The untrusted Generator proposes a DAH delta `Δ` plus private witness `O_top` for one of three transitions: `rewrite` (`tune.merge` LoRA self-modification), `compose` (`deep1`/`kline1` stage composition), or `interact` (`(state, action) -> next_state`). The deterministic Critic validates D1–D4 (`rank_violation`, `empty_sources`, `empty_targets`, `unknown_vertex`, `unsorted_or_dup`), replays the exact UAT witness, enforces strict utility gain (`no_gain`) on `rewrite` and targeted `compose`, joins `G_next = G ⊔ Δ`, and emits only the 112-byte `O(x)` commitment plus a local `O_top` witness JSON accepted directly by `wetwareorg/helix/critic/guest` and anchored on EVM via `wetwareorg/bases/src/Bases.sol::anchorDah`.
+- **Canonical record.** A `surface1` file lists `%surface1`, `%vertex` lines sorted by `vid`, `%edge` lines sorted by `eid`, `%round` lines recording `admitted` (with 224-hex `O(x)`) or `refused:<code>` (with `ox=none`), and `%dah <dah_root> max_rank=<u64>`. It is a view (§13, S5) and holds roots and commitments only, never bases (S4).
+
+| Id | Predicate |
+|---|---|
+| I1 | `%og-dah/1` `vid`, `eid`, `dah_root`, and 112-byte `O(x)` match `wetwareorg/catalog/systems/dah-2.md` golden vectors byte for byte |
+| I2 | join `⊔` is associative, commutative, and idempotent, and preserves acyclicity by strict rank monotonicity (D1) |
+| I3 | `interact(S, None, w)` equals a single `deep1` stage on `S`, and `interact(S, A, w)` is exact in Q30 integers |
+| I4 | `Critic.verify` admits only proposals whose witness replays byte for byte and (for `rewrite` and targeted `compose`) strictly raises utility; every invalid proposal is refused with a §5 code |
+| I5 | the pinned sample `samples/astronaut-64.surface.txt` replays to its pinned `sha256`, `dah_root`, verdicts, `O(x)` hashes, and `tmap1` `surface` tensor map |
+| I6 | every refused record or DAH transition returns a §5 code and mutates no state |
+
 ## Citations
 
 - Universal approximation: Cybenko 1989, Hornik 1991 (`docs/pin-sources.md` §Theory).
@@ -528,6 +561,8 @@ grow(D, t, klines, library):                                          # inductio
 - DNA storage and rotating code: Goldman et al. 2013; JPEG-DNA, arXiv:2103.09616 (`docs/pin-sources.md` §DNA).
 - Committed models and proofs of inference: ZKML, Chen et al., EuroSys 2024 (`docs/pin-sources.md` §Composition).
 - K-lines: Minsky, *K-Lines: A Theory of Memory*, Cognitive Science 4 (1980) 117–133; greedy layer-wise growth: Bengio et al., NeurIPS 2006 (`docs/pin-sources.md` §Composition).
+- Gödel machines: Schmidhuber, *Gödel Machines: Fully Self-Referential Optimal Universal Self-Improvers*, arXiv:cs/0309048.
+- Observer World & `join-semilattice::DAH`: arXiv:2606.27139; `wetwareorg/catalog/systems/dah-2.md` (`%og-dah/1`).
 
 ## Falsification
 
@@ -541,6 +576,7 @@ grow(D, t, klines, library):                                          # inductio
 - `python ref/deep.py verify samples/astronaut-64.luma.deep samples/astronaut-64.web samples/luma.web` refuses, or prints a head other than `web.json` `composition` (§16).
 - `python ref/compose.py verify samples/luma.kline --stages samples/luma.web --use samples/astronaut-64.png samples/astronaut-64.web --use samples/coffee-64.png samples/coffee-64.web` refuses, or prints a head other than `web.json` `klines` (§17).
 - `python ref/tune.py merge samples/astronaut-64.web samples/astronaut-64.r8.adapter.tmap out.web` writes a web whose root is not `web.json` `tune` `merged` (§15).
+- `python ref/surface.py head samples/astronaut-64.surface.txt` refuses, or prints a `dah_root` other than `web.json` `surfaces` (§18).
 
 ## Licence
 

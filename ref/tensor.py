@@ -31,7 +31,7 @@ DTYPES = {1: "<f4", 2: "<f8", 3: "<i4", 4: "|u1", 5: "<i2", 6: "|i1", 9: "<i8", 
 CODES = {np.dtype(v): k for k, v in DTYPES.items()}
 
 EXACT = ("web", "sequence", "pool")
-VIEWS = ("loop", "deep", "kline")
+VIEWS = ("loop", "deep", "kline", "surface")
 WEIGHTS = ("w1", "b1", "w2", "b2", "w3", "b3")
 LOOP_KINDS = ("think", "hypothesis", "act", "observe")
 VERDICTS = {"supports": 1, "refutes": 2}
@@ -238,6 +238,27 @@ def of_kline(text):
     })
 
 
+def of_surface(text):
+    """A surface1 record as its DAH root, max rank, vertex/edge ids, round verdicts, and 112-byte O(x) commitments (a view, §18)."""
+    import surface
+
+    dah, rounds, dah_root, max_rank = surface.parse(text)
+
+    def roots(hexes):
+        return np.frombuffer(bytes.fromhex("".join(hexes)), np.uint8).reshape(len(hexes), 32)
+
+    ox_list = [ox_b for _, _, ox_b in rounds if ox_b is not None]
+    ox_arr = np.frombuffer(b"".join(ox_list), np.uint8).reshape(len(ox_list), surface.OX_LEN)
+    return pack("surface", {
+        "admitted": np.array([vd == "admitted" for _, vd, _ in rounds], np.bool_),
+        "edges": roots(sorted(dah.edges)),
+        "max_rank": np.uint64(max_rank),
+        "ox": ox_arr,
+        "root": np.frombuffer(bytes.fromhex(dah_root), np.uint8),
+        "vertices": roots(sorted(dah.vertices)),
+    })
+
+
 # --- TensorFlow ------------------------------------------------------------------------------
 
 
@@ -274,6 +295,7 @@ def of_file(kind, path):
         "loop": lambda: of_loop(p.read_bytes().decode("ascii")),
         "deep": lambda: of_deep(p.read_bytes().decode("ascii")),
         "kline": lambda: of_kline(p.read_bytes().decode("ascii")),
+        "surface": lambda: of_surface(p.read_bytes().decode("ascii")),
     }[kind]()
 
 
