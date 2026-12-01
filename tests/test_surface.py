@@ -243,6 +243,14 @@ class GeneratorVsCritic(unittest.TestCase):
         p_fake_media = surface.Generator.propose_rewrite(init, astro_vid, ASTRO_W, ADAPTER_B, ASTRO_PNG)
         refuses(self, "no_gain", surface.Critic.verify, init, p_fake_media, objective=COFFEE_PNG)
 
+        # Malformed witness raises Refusal("bad_surface") so play() continues without aborting
+        p_bad_witness = surface.Proposal(kind="rewrite", delta=p_fake_media.delta, witness={})
+        p_good = surface.Generator.propose_rewrite(init, astro_vid, ASTRO_W, ADAPTER_B, ASTRO_PNG)
+        _, verdicts = surface.play(init, [p_bad_witness, p_good])
+        self.assertFalse(verdicts[0].admitted)
+        self.assertEqual(verdicts[0].refusal, "bad_surface")
+        self.assertTrue(verdicts[1].admitted)
+
     def test_concurrent_generator_joins_commute(self):
         init, astro_vid, _ = self._init_dah()
         p_rw = surface.Generator.propose_rewrite(init, astro_vid, ASTRO_W, ADAPTER_B, ASTRO_PNG)

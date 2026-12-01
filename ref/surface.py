@@ -531,12 +531,17 @@ class Critic:
             raise Refusal("bad_surface", "proposal delta contains no hyperedges")
 
         w = proposal.witness
-        if proposal.kind == "rewrite":
-            cls._verify_rewrite(prev, proposal.delta, w, objective=objective)
-        elif proposal.kind == "compose":
-            cls._verify_compose(prev, proposal.delta, w, objective=objective)
-        else:
-            cls._verify_interact(prev, proposal.delta, w)
+        if not isinstance(w, dict):
+            raise Refusal("bad_surface", "proposal witness must be a dict")
+        try:
+            if proposal.kind == "rewrite":
+                cls._verify_rewrite(prev, proposal.delta, w, objective=objective)
+            elif proposal.kind == "compose":
+                cls._verify_compose(prev, proposal.delta, w, objective=objective)
+            else:
+                cls._verify_interact(prev, proposal.delta, w)
+        except (KeyError, TypeError, ValueError) as err:
+            raise Refusal("bad_surface", f"malformed witness: {err}") from err
 
         nxt = prev.join(proposal.delta)
         cls._validate_dah(nxt)
