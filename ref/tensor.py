@@ -31,7 +31,7 @@ DTYPES = {1: "<f4", 2: "<f8", 3: "<i4", 4: "|u1", 5: "<i2", 6: "|i1", 9: "<i8", 
 CODES = {np.dtype(v): k for k, v in DTYPES.items()}
 
 EXACT = ("web", "sequence", "pool")
-VIEWS = ("loop", "deep", "kline", "surface")
+VIEWS = ("loop", "deep", "kline", "surface", "trace")
 WEIGHTS = ("w1", "b1", "w2", "b2", "w3", "b3")
 LOOP_KINDS = ("think", "hypothesis", "act", "observe")
 VERDICTS = {"supports": 1, "refutes": 2}
@@ -259,6 +259,27 @@ def of_surface(text):
     })
 
 
+def of_trace(text):
+    """A trace1 record as its target root, step web roots, interface roots, Type 1 step ids, the Type 2 chain
+    r_0 .. r_n and whether the trace was committed (a view, §19)."""
+    import trace as trace1
+
+    hd = trace1.head(text)
+    t, rows, _ = trace1.parse(text)
+
+    def roots(hexes):
+        return np.frombuffer(bytes.fromhex("".join(hexes)), np.uint8).reshape(len(hexes), 32)
+
+    return pack("trace", {
+        "chain": roots(trace1.chain(t, [r[5] for r in rows])),
+        "committed": np.bool_(hd is not None),
+        "outs": roots([r[2] for r in rows]),
+        "steps": roots([r[5] for r in rows]),
+        "target": np.frombuffer(bytes.fromhex(t), np.uint8),
+        "webs": roots([r[0] for r in rows]),
+    })
+
+
 # --- TensorFlow ------------------------------------------------------------------------------
 
 
@@ -296,6 +317,7 @@ def of_file(kind, path):
         "deep": lambda: of_deep(p.read_bytes().decode("ascii")),
         "kline": lambda: of_kline(p.read_bytes().decode("ascii")),
         "surface": lambda: of_surface(p.read_bytes().decode("ascii")),
+        "trace": lambda: of_trace(p.read_bytes().decode("ascii")),
     }[kind]()
 
 

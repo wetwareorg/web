@@ -8,6 +8,7 @@
   "tensor": "tensor.md",
   "deep": "ref/deep.py",
   "surface": "ref/surface.py",
+  "trace": "ref/trace.py",
   "spec": "docs/follow-agent-contract.md",
   "reference": "ref/web.py",
   "chain": null,
@@ -118,7 +119,9 @@
       { "kind": "deep", "of": "samples/astronaut-64.luma.deep", "root": "d2fa03a2b5c2f5659dfc66354c731ef7c4f7e1bfa4d3f37114002bc0c889aacb", "bytes": 282, "exact": false },
       { "kind": "kline", "of": "samples/luma.kline", "root": "21ac8d0c56493dc190129eb319af36c01c85e3a882714790409b09447bed648c", "bytes": 321, "exact": false },
       { "kind": "kline", "of": "samples/astronaut-64.luma-curve.kline", "root": "3a294e12d7a6b26c82e86b96da740c678996155814b5351294d41ba14c176134", "bytes": 385, "exact": false },
-      { "kind": "surface", "of": "samples/astronaut-64.surface.txt", "root": "919e36940ae2c2438aece297cfc8bd646541866cd9167f4cf730b9a096ac9daa", "bytes": 864, "exact": false }
+      { "kind": "surface", "of": "samples/astronaut-64.surface.txt", "root": "919e36940ae2c2438aece297cfc8bd646541866cd9167f4cf730b9a096ac9daa", "bytes": 864, "exact": false },
+      { "kind": "trace", "of": "samples/astronaut-64.luma.trace", "root": "20b4d0642917ab0203ef924dc863845cbbb322eeb3e369e2296a730d0e9dfe86", "bytes": 421, "exact": false },
+      { "kind": "trace", "of": "samples/astronaut-64.luma-curve.trace", "root": "2dfe0d6b8233aa4aa70069530191daa37af31a7752f22fdf2791c2c6978ec664", "bytes": 549, "exact": false }
     ]
   },
   "surfaces": {
@@ -155,5 +158,50 @@
     "spec": "docs/follow-agent-contract.md §15",
     "adapter": { "kind": "adapter", "path": "samples/astronaut-64.r8.adapter.tmap", "of": "samples/astronaut-64.web", "rank": 8, "root": "0313e106f5913daa8dcda28159d2acdbbdadc5eac616c28bfc4982eaa6347ebe", "bytes": 2874, "fit": { "steps": 2000, "lr": 0.003, "beta2": 0.95, "eps": 1e-12, "schedule": "constant", "seed": 0, "optimiser": "adamw" } },
     "merged": { "root": "c3515c3d706fe4d83e42cfe5c6ee9fc7a1a349f552c7a3138e5a99f1e69c39bb", "bytes": 9110, "psnr": 31.23 }
+  },
+  "traces": {
+    "format": "trace1",
+    "reference": "ref/trace.py",
+    "spec": "docs/follow-agent-contract.md §19",
+    "critic": {
+      "id": "69c39f01a21af437323ab6520e37b8b15ec1d129da405c1c0f49c5cd26636990",
+      "program": "trace1-critic/1 recall=2 uses=replayed utility=psnr-2dp rises=strict size=16"
+    },
+    "task": "the klines task: BT.601 luma of samples/astronaut-64.png; klines offered: samples/luma.kline, samples/astronaut-64.luma-curve.kline, each with its klines uses replayed",
+    "records": [
+      {
+        "name": "astronaut-64-luma",
+        "path": "samples/astronaut-64.luma.trace",
+        "sha256": "be6ef387c1ede6582d966a6dfa09e27825dc5bc55d01bc1fc8cbc1092a6511e4",
+        "steps": [
+          "samples/astronaut-64.web",
+          "samples/luma.web"
+        ],
+        "utility": [
+          null,
+          32.47
+        ],
+        "committed": true,
+        "trace_head": "4b9e1a9289932d10bf13b520e766cb4d6b5e1d6a511dd3bce0d0954d99abdea7",
+        "by": "luma"
+      },
+      {
+        "name": "astronaut-64-luma-curve",
+        "path": "samples/astronaut-64.luma-curve.trace",
+        "sha256": "5cc51ede96821cb685aa18aae457dfa3f2a0b04141530bd4cf71ce4663500729",
+        "steps": [
+          "samples/astronaut-64.web",
+          "samples/luma.web",
+          "samples/astronaut-64.curve.web"
+        ],
+        "utility": [
+          null,
+          32.47,
+          32.55
+        ],
+        "committed": false,
+        "refused": "not_kline"
+      }
+    ]
   }
 }

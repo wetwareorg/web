@@ -74,6 +74,8 @@ The theorems guarantee that a good enough web exists for enough units. They do n
 | BT.601 luma weights 0.299, 0.587, 0.114 (the `samples/luma.web` stage) | ITU-R Recommendation BT.601 |
 | A K-line: a handle that reactivates the set of agents that solved a problem of this kind before (the §17 object) | Minsky, M. (1980) K-Lines: a theory of memory. *Cognitive Science* 4(2), 117–133. https://dspace.mit.edu/handle/1721.1/5763 |
 | Growing a deep net one shallow stage at a time, keeping a stage by its measured gain (the §17 induction) | Bengio, Y., Lamblin, P., Popovici, D. and Larochelle, H. (2006) Greedy layer-wise training of deep networks. *NeurIPS 19*. |
+| Two kinds of judgement: fast, typed steps and slow, deliberate chains (the §19 Type 1 / Type 2 split) | Kahneman, D. (2011) *Thinking, Fast and Slow*. Farrar, Straus and Giroux. |
+| A fixed, pinned critic that recomputes utility and never accepts a claimed gain (§9 R13); cheap check first, escalate on failure (§8 R8–R9) (the §19 critic) | `wetwareorg/research` `graph-scaling-laws/graph-scaling-laws.md`, commit `12eae654e132a397d840c448307f1b21f21a1e65` |
 | The second sample source, `coffee.png` (CC0) | scikit-image data, commit `d448e337`; sha256 pinned in `web.json` `sources` |
 
 ## Media
