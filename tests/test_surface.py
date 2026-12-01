@@ -237,6 +237,14 @@ class GeneratorVsCritic(unittest.TestCase):
         p_unbound = surface.Generator.propose_compose(init, coffee_vid, [ASTRO_W], [LUMA_W], target=compose.luma_target(ASTRO_PNG))
         refuses(self, "root_mismatch", surface.Critic.verify, init, p_unbound)
 
+        # Shallow web vertex with a custom id (not prefixed with "web:") still verifies compose
+        custom_dah = surface.Dah()
+        custom_vid = custom_dah.add_vertex(surface.Vertex("astronaut", 0, web.root(ASTRO_W)))
+        p_custom = surface.Generator.propose_compose(
+            custom_dah, custom_vid, [ASTRO_W], [LUMA_W], target=compose.luma_target(ASTRO_PNG)
+        )
+        self.assertTrue(surface.Critic.verify(custom_dah, p_custom).admitted)
+
         # Caller-owned objective overrides Generator's omitted target / fake witness media -> no_gain
         p_omit_target = surface.Generator.propose_compose(init, coffee_vid, [COFFEE_W, LUMA_W], [CURVE_W], target=None)
         refuses(self, "no_gain", surface.Critic.verify, init, p_omit_target, objective=compose.luma_target(COFFEE_PNG))

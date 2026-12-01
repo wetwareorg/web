@@ -607,9 +607,8 @@ class Critic:
             raise Refusal("bad_stage", "compose witness requires inputs and stages")
 
         prev_levels = deep.compose(inputs)
-        want_src_payload = web.root(inputs[0]) if src_v.id.startswith("web:") else deep.out_root(prev_levels[-1])
-        if src_v.payload_hash != want_src_payload:
-            raise Refusal("root_mismatch", f"source vertex payload != {want_src_payload}")
+        if src_v.payload_hash not in (web.root(inputs[0]), deep.out_root(prev_levels[-1])):
+            raise Refusal("root_mismatch", f"source vertex payload {src_v.payload_hash} not bound to compose inputs")
 
         full = list(inputs) + list(stages)
         full_levels = deep.compose(full)
