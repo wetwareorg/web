@@ -712,16 +712,23 @@ def record(dah: Dah, verdicts: list[Verdict]) -> str:
     lines = [f"%surface1 version={DAH_VERSION} vertices={len(dah.vertices)} edges={len(dah.edges)} rounds={len(verdicts)}"]
     for k in sorted(dah.vertices):
         v = dah.vertices[k]
-        lines.append(f"%vertex {v.id} rank={v.rank} payload={v.payload_hash} vid={k}")
+        line = f"%vertex {v.id} rank={v.rank} payload={v.payload_hash} vid={k}"
+        if not VERTEX_RE.fullmatch(line):
+            raise Refusal("bad_surface", f"vertex id {v.id!r} violates surface1 grammar")
+        lines.append(line)
     for k in sorted(dah.edges):
         e = dah.edges[k]
-        lines.append(
-            f"%edge {e.label} sources={','.join(e.sources)} targets={','.join(e.targets)} proof={e.proof_hash} eid={k}"
-        )
+        line = f"%edge {e.label} sources={','.join(e.sources)} targets={','.join(e.targets)} proof={e.proof_hash} eid={k}"
+        if not EDGE_RE.fullmatch(line):
+            raise Refusal("bad_surface", f"edge label {e.label!r} violates surface1 grammar")
+        lines.append(line)
     for i, vd in enumerate(verdicts):
         tag = "admitted" if vd.admitted else f"refused:{vd.refusal}"
         ox_s = vd.ox_bytes.hex() if vd.ox_bytes is not None else "none"
-        lines.append(f"%round {i} kind={vd.kind} verdict={tag} ox={ox_s}")
+        line = f"%round {i} kind={vd.kind} verdict={tag} ox={ox_s}"
+        if not ROUND_RE.fullmatch(line):
+            raise Refusal("bad_surface", f"round {i} violates surface1 grammar")
+        lines.append(line)
     lines.append(f"%dah {dah.root()} max_rank={dah.max_rank()}")
     return "\n".join(lines) + "\n"
 

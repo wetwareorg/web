@@ -320,6 +320,15 @@ class PinnedSampleAndFormat(unittest.TestCase):
         bad_ver = text.replace("verdict=admitted ox=00000002", "verdict=admitted ox=00000001", 1)
         refuses(self, "bad_surface", surface.parse, bad_ver)
         refuses(self, "bad_surface", tensor.of_surface, bad_ver)
+        # record() refuses vertex ids or edge labels that violate surface1 grammar
+        bad_v_dah = surface.Dah()
+        bad_v_dah.add_vertex(surface.Vertex("bad id with spaces", 0, "00" * 32))
+        refuses(self, "bad_surface", surface.record, bad_v_dah, [])
+        bad_e_dah = surface.Dah()
+        va = bad_e_dah.add_vertex(surface.Vertex("a", 0, "00" * 32))
+        vb = bad_e_dah.add_vertex(surface.Vertex("b", 1, "11" * 32))
+        bad_e_dah.add_edge(surface.Hyperedge("BAD_LABEL", (va,), (vb,), "22" * 32))
+        refuses(self, "bad_surface", surface.record, bad_e_dah, [])
 
     def test_cli(self):
         p = str(path(SURF["records"][0]["path"]))
