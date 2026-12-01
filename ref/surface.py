@@ -511,8 +511,18 @@ class Critic:
                 raise Refusal("bad_surface", f"edge eid mismatch for {e.label}")
 
     @classmethod
-    def verify(cls, prev: Dah, proposal: Proposal, observer_tag: int = OBSERVER_ROOT) -> Verdict:
-        """Verify an untrusted Generator proposal against `prev`. Raises `Refusal` on any violation."""
+    def verify(
+        cls,
+        prev: Dah,
+        proposal: Proposal,
+        observer_tag: int = OBSERVER_ROOT,
+        objective: np.ndarray | None = None,
+    ) -> Verdict:
+        """Verify an untrusted Generator proposal against `prev`. Raises `Refusal` on any violation.
+
+        When `objective` is provided by the caller, the Critic evaluates the utility gate against `objective`
+        rather than trusting the Generator's witness target/media.
+        """
         if proposal.kind not in KINDS:
             raise Refusal("bad_surface", f"unknown proposal kind {proposal.kind!r}")
         cls._validate_dah(prev)
@@ -522,9 +532,9 @@ class Critic:
 
         w = proposal.witness
         if proposal.kind == "rewrite":
-            cls._verify_rewrite(prev, proposal.delta, w)
+            cls._verify_rewrite(prev, proposal.delta, w, objective=objective)
         elif proposal.kind == "compose":
-            cls._verify_compose(prev, proposal.delta, w)
+            cls._verify_compose(prev, proposal.delta, w, objective=objective)
         else:
             cls._verify_interact(prev, proposal.delta, w)
 
@@ -546,7 +556,7 @@ class Critic:
         )
 
     @staticmethod
-    def _verify_rewrite(prev: Dah, delta: Dah, w: dict) -> None:
+    def _verify_rewrite(prev: Dah, delta: Dah, w: dict, objective: np.ndarray | None = None) -> None:
         base_vid = w["base_vid"]
         if base_vid not in prev.vertices or base_vid not in delta.vertices:
             raise Refusal("unknown_vertex", f"base vertex {base_vid} missing")
@@ -554,7 +564,7 @@ class Critic:
         base_blob = w["base_web"]
         adapter_blob = w["adapter"]
         claimed_merged = w["merged_web"]
-        media = np.asarray(w["media"], dtype=np.uint8)
+        media = np.asarray(w["media"] if objective is None else objective, dtype=np.uint8)
 
         base_root = web.root(base_blob)
         if base_v.payload_hash != base_root:
@@ -580,14 +590,14 @@ class Critic:
             raise Refusal("mismatch", "rewrite delta does not match replayed witness")
 
     @staticmethod
-    def _verify_compose(prev: Dah, delta: Dah, w: dict) -> None:
+    def _verify_compose(prev: Dah, delta: Dah, w: dict, objective: np.ndarray | None = None) -> None:
         source_vid = w["source_vid"]
         if source_vid not in prev.vertices or source_vid not in delta.vertices:
             raise Refusal("unknown_vertex", f"source vertex {source_vid} missing")
         src_v = prev.vertices[source_vid]
         inputs = w["inputs"]
         stages = w["stages"]
-        target = w.get("target")
+        target = w.get("target") if objective is None else np.asarray(objective, dtype=np.uint8)
         if not inputs or not stages:
             raise Refusal("bad_stage", "compose witness requires inputs and stages")
 
@@ -652,13 +662,21 @@ class Critic:
             raise Refusal("mismatch", "interact delta does not match replayed witness")
 
 
-def play(init: Dah, proposals: list[Proposal], observer_tag: int = OBSERVER_ROOT) -> tuple[Dah, list[Verdict]]:
+def play(
+    init: Dah,
+    proposals: list[Proposal],
+    observer_tag: int = OBSERVER_ROOT,
+    objectives: list[np.ndarray | None] | None = None,
+) -> tuple[Dah, list[Verdict]]:
     """Run a multi-round `Generator %vs% Critic` match. Admitted proposals join via `⊔`; refused ones leave state unchanged."""
     cur = init.copy()
     verdicts: list[Verdict] = []
-    for p in proposals:
+    if objectives is not None and len(objectives) != len(proposals):
+        raise Refusal("bad_surface", "objectives length must match proposals length")
+    for i, p in enumerate(proposals):
+        obj = None if objectives is None else objectives[i]
         try:
-            v = Critic.verify(cur, p, observer_tag=observer_tag)
+            v = Critic.verify(cur, p, observer_tag=observer_tag, objective=obj)
             cur = v.next_dah
             verdicts.append(v)
         except Refusal as err:

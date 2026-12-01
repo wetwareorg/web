@@ -237,6 +237,12 @@ class GeneratorVsCritic(unittest.TestCase):
         p_unbound = surface.Generator.propose_compose(init, coffee_vid, [ASTRO_W], [LUMA_W], target=compose.luma_target(ASTRO_PNG))
         refuses(self, "root_mismatch", surface.Critic.verify, init, p_unbound)
 
+        # Caller-owned objective overrides Generator's omitted target / fake witness media -> no_gain
+        p_omit_target = surface.Generator.propose_compose(init, coffee_vid, [COFFEE_W, LUMA_W], [CURVE_W], target=None)
+        refuses(self, "no_gain", surface.Critic.verify, init, p_omit_target, objective=compose.luma_target(COFFEE_PNG))
+        p_fake_media = surface.Generator.propose_rewrite(init, astro_vid, ASTRO_W, ADAPTER_B, ASTRO_PNG)
+        refuses(self, "no_gain", surface.Critic.verify, init, p_fake_media, objective=COFFEE_PNG)
+
     def test_concurrent_generator_joins_commute(self):
         init, astro_vid, _ = self._init_dah()
         p_rw = surface.Generator.propose_rewrite(init, astro_vid, ASTRO_W, ADAPTER_B, ASTRO_PNG)
