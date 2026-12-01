@@ -98,6 +98,8 @@ class Commit(unittest.TestCase):  # Y3
         self.assertTrue(compose.recalled(forged))
         refuses(self, "mismatch", trace.record, [ASTRO, LUMA, CURVE], TARGET, [(forged, USES)])
         refuses(self, "mismatch", trace.record, [ASTRO, LUMA], TARGET, [(KLINES[0][0], USES[:1])])
+        for offers in ([KLINES[0], (KLINES[0][0], USES[:1])], [(KLINES[0][0], USES[:1]), KLINES[0]]):
+            refuses(self, "mismatch", trace.record, [ASTRO, LUMA], TARGET, offers)
 
     def test_needs_gain(self):
         self.assertEqual(trace.parse(trace.record([ASTRO], TARGET, KLINES))[2], "no_gain")

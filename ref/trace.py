@@ -102,15 +102,15 @@ def steps(blobs, target):
 def judge(blobs, utilities, klines):
     """The Type 2 commit rule: (head source, refusal). The steps after the first must each raise utility (no_gain)
     and must be the stages of a recalled K-line (not_kline). `klines` are recall witnesses [(kline1 text, uses)],
-    `uses` as `compose.verify` takes them: a K-line naming these steps counts only after every use replays here."""
+    `uses` as `compose.verify` takes them: every K-line naming these steps must replay here, whatever its order."""
     if len(blobs) < 2 or not compose.supports(utilities):
         return None, "no_gain"
     want = compose.head(blobs[1:])
-    for text, uses in klines:
-        if compose.check_head(text) == want:
-            compose.verify(text, blobs[1:], uses)
-            if compose.recalled(text):
-                return want, None
+    named = [(text, uses) for text, uses in klines if compose.check_head(text) == want]
+    for text, uses in named:
+        compose.verify(text, blobs[1:], uses)
+    if any(compose.recalled(text) for text, _ in named):
+        return want, None
     return None, "not_kline"
 
 
