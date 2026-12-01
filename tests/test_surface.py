@@ -228,6 +228,15 @@ class GeneratorVsCritic(unittest.TestCase):
         p_wrong_base.witness["base_web"] = COFFEE_W
         refuses(self, "root_mismatch", surface.Critic.verify, init, p_wrong_base)
 
+        # Smuggled extra vertex in delta -> mismatch
+        p_extra = surface.Generator.propose_rewrite(init, astro_vid, ASTRO_W, ADAPTER_B, ASTRO_PNG)
+        p_extra.delta.add_vertex(surface.Vertex("rogue:deadbeef", 99, "aa" * 32))
+        refuses(self, "mismatch", surface.Critic.verify, init, p_extra)
+
+        # Compose input chain not bound to named source vertex -> root_mismatch
+        p_unbound = surface.Generator.propose_compose(init, coffee_vid, [ASTRO_W], [LUMA_W], target=compose.luma_target(ASTRO_PNG))
+        refuses(self, "root_mismatch", surface.Critic.verify, init, p_unbound)
+
     def test_concurrent_generator_joins_commute(self):
         init, astro_vid, _ = self._init_dah()
         p_rw = surface.Generator.propose_rewrite(init, astro_vid, ASTRO_W, ADAPTER_B, ASTRO_PNG)

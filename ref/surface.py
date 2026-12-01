@@ -550,13 +550,14 @@ class Critic:
         base_vid = w["base_vid"]
         if base_vid not in prev.vertices or base_vid not in delta.vertices:
             raise Refusal("unknown_vertex", f"base vertex {base_vid} missing")
+        base_v = prev.vertices[base_vid]
         base_blob = w["base_web"]
         adapter_blob = w["adapter"]
         claimed_merged = w["merged_web"]
         media = np.asarray(w["media"], dtype=np.uint8)
 
         base_root = web.root(base_blob)
-        if prev.vertices[base_vid].payload_hash != base_root:
+        if base_v.payload_hash != base_root:
             raise Refusal("root_mismatch", f"base vertex payload != {base_root}")
         adapter_root = tensor.root(adapter_blob)
         replayed = tune.merge(base_blob, adapter_blob)
@@ -569,18 +570,21 @@ class Critic:
         if not compose.rises(u_after, u_before):
             raise Refusal("no_gain", f"rewrite utility did not rise ({u_before} -> {u_after})")
 
+        expected = Dah()
+        expected.add_vertex(base_v)
+        adapter_vid = expected.add_vertex(Vertex(id=f"adapter:{adapter_root[:16]}", rank=base_v.rank, payload_hash=adapter_root))
+        merged_vid = expected.add_vertex(Vertex(id=f"web:{merged_root[:16]}", rank=base_v.rank + 1, payload_hash=merged_root))
         want_ph = _proof_hash(b"surface1-rewrite\x00", base_root, adapter_root, merged_root)
-        edges = list(delta.edges.values())
-        if len(edges) != 1 or edges[0].label != "rewrite" or edges[0].proof_hash != want_ph:
-            raise Refusal("mismatch", "rewrite hyperedge proof_hash mismatch")
-        if len(edges[0].targets) != 1 or delta.vertices[edges[0].targets[0]].payload_hash != merged_root:
-            raise Refusal("mismatch", "rewrite target vertex payload_hash mismatch")
+        expected.add_edge(Hyperedge(label="rewrite", sources=tuple(sorted({base_vid, adapter_vid})), targets=(merged_vid,), proof_hash=want_ph))
+        if delta != expected:
+            raise Refusal("mismatch", "rewrite delta does not match replayed witness")
 
     @staticmethod
     def _verify_compose(prev: Dah, delta: Dah, w: dict) -> None:
         source_vid = w["source_vid"]
         if source_vid not in prev.vertices or source_vid not in delta.vertices:
             raise Refusal("unknown_vertex", f"source vertex {source_vid} missing")
+        src_v = prev.vertices[source_vid]
         inputs = w["inputs"]
         stages = w["stages"]
         target = w.get("target")
@@ -588,6 +592,10 @@ class Critic:
             raise Refusal("bad_stage", "compose witness requires inputs and stages")
 
         prev_levels = deep.compose(inputs)
+        want_src_payload = web.root(inputs[0]) if src_v.id.startswith("web:") else deep.out_root(prev_levels[-1])
+        if src_v.payload_hash != want_src_payload:
+            raise Refusal("root_mismatch", f"source vertex payload != {want_src_payload}")
+
         full = list(inputs) + list(stages)
         full_levels = deep.compose(full)
         d_head = deep.head(deep.record(full))
@@ -599,24 +607,30 @@ class Critic:
             if not compose.rises(u_after, u_before):
                 raise Refusal("no_gain", f"compose utility did not rise ({u_before} -> {u_after})")
 
-        edges = list(delta.edges.values())
-        if len(edges) != 1 or edges[0].label != "compose" or edges[0].proof_hash != d_head:
-            raise Refusal("mismatch", "compose hyperedge proof_hash mismatch")
-        if len(edges[0].targets) != 1 or delta.vertices[edges[0].targets[0]].payload_hash != out_h:
-            raise Refusal("mismatch", "compose target vertex payload_hash mismatch")
+        expected = Dah()
+        expected.add_vertex(src_v)
+        src_vids = [source_vid]
+        for sb in stages:
+            sr = web.root(sb)
+            src_vids.append(expected.add_vertex(Vertex(id=f"web:{sr[:16]}", rank=src_v.rank, payload_hash=sr)))
+        target_vid = expected.add_vertex(Vertex(id=f"deep:{d_head[:16]}", rank=src_v.rank + 1, payload_hash=out_h))
+        expected.add_edge(Hyperedge(label="compose", sources=tuple(sorted(set(src_vids))), targets=(target_vid,), proof_hash=d_head))
+        if delta != expected:
+            raise Refusal("mismatch", "compose delta does not match replayed witness")
 
     @staticmethod
     def _verify_interact(prev: Dah, delta: Dah, w: dict) -> None:
         state_vid = w["state_vid"]
         if state_vid not in prev.vertices or state_vid not in delta.vertices:
             raise Refusal("unknown_vertex", f"state vertex {state_vid} missing")
+        state_v = prev.vertices[state_vid]
         state_arr = np.asarray(w["state_levels"], dtype=np.uint8)
         act_arr = None if w.get("action_levels") is None else np.asarray(w["action_levels"], dtype=np.uint8)
         stage_blob = w["stage_web"]
         claimed_next = np.asarray(w["next_levels"], dtype=np.uint8)
 
         state_h = deep.out_root(state_arr)
-        if prev.vertices[state_vid].payload_hash != state_h:
+        if state_v.payload_hash != state_h:
             raise Refusal("root_mismatch", f"state vertex payload != {state_h}")
         replayed = interact(state_arr, act_arr, stage_blob)
         next_h = deep.out_root(replayed)
@@ -625,12 +639,17 @@ class Critic:
 
         act_h = ZERO32 if act_arr is None else deep.out_root(act_arr)
         stage_r = web.root(stage_blob)
+        expected = Dah()
+        expected.add_vertex(state_v)
+        src_vids = [state_vid]
+        src_vids.append(expected.add_vertex(Vertex(id=f"web:{stage_r[:16]}", rank=state_v.rank, payload_hash=stage_r)))
+        if act_arr is not None:
+            src_vids.append(expected.add_vertex(Vertex(id=f"action:{act_h[:16]}", rank=state_v.rank, payload_hash=act_h)))
+        next_vid = expected.add_vertex(Vertex(id=f"surface:{next_h[:16]}", rank=state_v.rank + 1, payload_hash=next_h))
         want_ph = _proof_hash(b"surface1-interact\x00", state_h, act_h, stage_r, next_h)
-        edges = list(delta.edges.values())
-        if len(edges) != 1 or edges[0].label != "interact" or edges[0].proof_hash != want_ph:
-            raise Refusal("mismatch", "interact hyperedge proof_hash mismatch")
-        if len(edges[0].targets) != 1 or delta.vertices[edges[0].targets[0]].payload_hash != next_h:
-            raise Refusal("mismatch", "interact target vertex payload_hash mismatch")
+        expected.add_edge(Hyperedge(label="interact", sources=tuple(sorted(set(src_vids))), targets=(next_vid,), proof_hash=want_ph))
+        if delta != expected:
+            raise Refusal("mismatch", "interact delta does not match replayed witness")
 
 
 def play(init: Dah, proposals: list[Proposal], observer_tag: int = OBSERVER_ROOT) -> tuple[Dah, list[Verdict]]:
