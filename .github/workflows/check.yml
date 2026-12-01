@@ -18,4 +18,5 @@ jobs:
       - run: python ref/loop.py verify samples/astronaut-64.fa samples/astronaut-64.loop.txt
       - run: python ref/deep.py verify samples/astronaut-64.luma.deep samples/astronaut-64.web samples/luma.web
       - run: python ref/compose.py verify samples/luma.kline --stages samples/luma.web --use samples/astronaut-64.png samples/astronaut-64.web --use samples/coffee-64.png samples/coffee-64.web
+      - run: python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png samples/astronaut-64.web samples/luma.web --kline samples/luma.kline
       - run: python ref/tensor.py map web samples/astronaut-64.web /tmp/out.tmap && cmp /tmp/out.tmap samples/astronaut-64.web.tmap

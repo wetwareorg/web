@@ -14,7 +14,7 @@ A **web** is one piece of static media stored as the weights of a shallow neural
   "reads": ["DISCLAIMER", "web.json", "ooc/web.og"],
   "writes": [],
   "must": ["one canonical byte form", "decode is the only normative direction", "never rewrite a committed web", "match codes, not prose"],
-  "check": ["W1-W8", "D1-D4", "D6-D11", "D14-D16", "S1-S7", "T1-T4", "U1-U5", "C1-C5", "L1-L5"]
+  "check": ["W1-W8", "D1-D4", "D6-D11", "D14-D16", "S1-S7", "T1-T4", "U1-U5", "C1-C5", "L1-L5", "Y1-Y6"]
 }
 ```
 
@@ -189,7 +189,9 @@ Agents match on codes, never on message text.
 | `empty_targets` | a DAH hyperedge has no targets (§18, D2) |
 | `unknown_vertex` | a DAH hyperedge or proposal references a vertex id absent from the DAH (§18, D3) |
 | `unsorted_or_dup` | a DAH hyperedge's sources or targets are not strictly ascending by 32-byte value (§18, D4) |
-| `no_gain` | a Generator self-rewrite or targeted composition does not strictly raise utility (§18) |
+| `no_gain` | a Generator self-rewrite or targeted composition does not strictly raise utility (§18), or a trace has fewer than two steps or a step after the first that does not raise utility (§19) |
+| `bad_trace` | a trace1 record breaks the §19 grammar: header, critic id, step count, numbering, fields or commit line (§19) |
+| `not_kline` | a trace's steps after the first are not a recalled K-line among those offered, so its head is withheld (§19) |
 | `no_gradients` | an optimizer step is asked for before any gradients were accumulated (§15) |
 
 ## §6 Fidelity
@@ -550,6 +552,47 @@ interact(S, A, w)        = exact_forward(AXIS[concat(S, A)], w)    # grid(w) = (
 | I5 | the pinned sample `samples/astronaut-64.surface.txt` replays to its pinned `sha256`, `dah_root`, verdicts, `O(x)` hashes, and `tmap1` `surface` tensor map |
 | I6 | every refused record or DAH transition returns a §5 code and mutates no state |
 
+## §19 Reasoning traces `trace1`
+
+`trace1` splits reasoning over webs in two (WET-151). A **Type 1 step** is one shallow web applied once to the interface before it, a §16 stage: a fast, typed judgement, committed by its own hash whatever happens next. A **Type 2 trace** is the induction over Type 1 steps, a §16 deep net, committed only if the steps after the first are a recalled K-line (§17) and every one of them raised utility. Every step is also a picture: its interface as a 16 × 16 view (§12) and a diff against the target's view, so a trace reads as a pseudovisual chain of thought over webs (WET-139). `ref/trace.py` is the reference; replay is normative.
+
+```text { type: notebook.cell }
+in_0           = sha256(ascii("grid=" R "x" C))           # the first step reads its own grid
+in_i           = out_(i-1)                                # §16 interface roots
+s_i            = sha256("step1" || root(w_i) || in_i || out_i)        # a Type 1 step, raw 32-byte values
+u_i            = utility(deep(w_0 .. w_i), t)             # §17, recomputed by the critic
+r_0            = sha256("trace1" || sha256(t))
+r_(i+1)        = sha256(r_i || s_i)                       # the Type 2 chain
+commit(trace)  = r_n          if n >= 2, supports(u_0 .. u_n) and K(w_1 .. w_n) is recalled
+               = refused:no_gain   if n < 2 or a step after the first does not raise utility
+               = refused:not_kline otherwise
+critic         = sha256(ascii("trace1-critic/1 recall=2 utility=psnr-2dp rises=strict size=16"))
+```
+
+```text { type: notebook.cell }
+trace   := "%trace1 steps=" n " grid=" grid " target=" sha256(t) " critic=" critic LF
+           "%target size=16" LF frame
+           step{n}
+           ( "%trace " r_n " kline=" k_n | "%trace none refused:" ("not_kline" | "no_gain") ) LF
+step    := "%step " i " web=" root " in=" in_i " out=" out_i " d=" d " utility=" (none | inf | x.xx) " id=" s_i LF
+           "%view size=16" LF frame
+           "%diff changed=" k "/256" LF frame          # '=' as the target, '+' brighter, '-' darker
+```
+
+- **Steps are committed, traces are earned.** `s_i` depends only on the web and the interfaces it joins, never on the target or the trace around it, so one Type 1 step is the same hash in every trace that takes it. A refused trace keeps every step and its pictures; only its head is withheld.
+- **The critic is fixed and recomputes.** The verifier is pinned by `critic` in the header. It replays every stage, recomputes every utility and every view, checks each offered K-line's head and recall, and accepts nothing the generator claims (research `graph-scaling-laws.md` §9 R13). A trace naming another critic is `bad_trace`.
+- **Type 1, then Type 2.** A step is the cheap check; a trace is the escalation, paid only when a recalled K-line says the escalation worked before (research §8 R8–R9). The kline named on a committed trace is the §17 head of steps 1..n.
+- **A view.** A trace holds roots, levels and counts, never bases (S4), and is never read back as data (S5).
+
+| Id | Predicate |
+|---|---|
+| Y1 | the pinned traces replay byte for byte to their `sha256`, heads, utilities, refusals and `tmap1` `trace` maps under the pinned critic id |
+| Y2 | step `i`'s `out` is the §16 interface root of stage `i`, its `in` is step `i-1`'s `out` (or `in_0`), and its id does not depend on the target or the trace |
+| Y3 | a trace is committed if and only if it has at least two steps, every step after the first raises utility, and an offered K-line with head `K(w_1 .. w_n)` is recalled; a committed trace names that head |
+| Y4 | the head binds the target and every step id; changing either changes the head |
+| Y5 | a claimed utility, view, diff or verdict that the critic does not recompute is refused `mismatch`; withdrawing the K-line that committed a trace makes its replay refuse |
+| Y6 | every malformed record is refused `bad_trace`, `bad_head`, `bad_stage`, `root_mismatch` or `shape_mismatch` |
+
 ## Citations
 
 - Universal approximation: Cybenko 1989, Hornik 1991 (`docs/pin-sources.md` §Theory).
@@ -562,6 +605,7 @@ interact(S, A, w)        = exact_forward(AXIS[concat(S, A)], w)    # grid(w) = (
 - Committed models and proofs of inference: ZKML, Chen et al., EuroSys 2024 (`docs/pin-sources.md` §Composition).
 - K-lines: Minsky, *K-Lines: A Theory of Memory*, Cognitive Science 4 (1980) 117–133; greedy layer-wise growth: Bengio et al., NeurIPS 2006 (`docs/pin-sources.md` §Composition).
 - Gödel machines: Schmidhuber, *Gödel Machines: Fully Self-Referential Optimal Universal Self-Improvers*, arXiv:cs/0309048.
+- Two kinds of judgement, fast and slow: Kahneman, *Thinking, Fast and Slow* (2011); a fixed critic that recomputes utility and token-efficient escalation: `wetwareorg/research` `graph-scaling-laws/graph-scaling-laws.md` §8–§9 (`docs/pin-sources.md` §Composition).
 - Observer World & `join-semilattice::DAH`: arXiv:2606.27139; `wetwareorg/catalog/systems/dah-2.md` (`%og-dah/1`).
 
 ## Falsification
@@ -577,6 +621,7 @@ interact(S, A, w)        = exact_forward(AXIS[concat(S, A)], w)    # grid(w) = (
 - `python ref/compose.py verify samples/luma.kline --stages samples/luma.web --use samples/astronaut-64.png samples/astronaut-64.web --use samples/coffee-64.png samples/coffee-64.web` refuses, or prints a head other than `web.json` `klines` (§17).
 - `python ref/tune.py merge samples/astronaut-64.web samples/astronaut-64.r8.adapter.tmap out.web` writes a web whose root is not `web.json` `tune` `merged` (§15).
 - `python ref/surface.py head samples/astronaut-64.surface.txt` refuses, or prints a `dah_root` other than `web.json` `surfaces` (§18).
+- `python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png samples/astronaut-64.web samples/luma.web --kline samples/luma.kline` refuses, or prints a head other than `web.json` `traces`; or the luma+curve trace is committed (§19).
 
 ## Licence
 

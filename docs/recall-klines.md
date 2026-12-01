@@ -16,7 +16,7 @@ This file is the stack's K-line register. A line is listed only when the same mo
   "reads": ["docs/organize-stack.md", "docs/follow-agent-contract.md", "the stack's merged work"],
   "writes": [],
   "must": ["one line per replicated move", "at least two independent chains per line", "cite the artifact, never the intention", "a line is a handle, never an authority"],
-  "check": ["K1-K9"]
+  "check": ["K1-K10"]
 }
 ```
 
@@ -40,6 +40,7 @@ This file is the stack's K-line register. A line is listed only when the same mo
 | K7 | Pin a neighbour, never vendor it | `docs/pin-sources.md` in each repository | tesseract #1, popper #1, #7, tulip #1 |
 | K8 | Read the chain at a finalized block | helix `docs/pin-references.md`, bases `solana/chain.ts` | helix #4, bases #4 |
 | K9 | A specbase has a fixed file shape | this repository's own shape | web #1, helix #1, tesseract #1, popper #1, tulip #1 |
+| K10 | A fixed critic recomputes every gain | contract §18 Critic, §19 critic, research §9 R13, helix `critic/guest` | web #13, research `graph-scaling-laws` §9, helix `critic/` |
 
 ### K1 — Refuse, never guess
 
@@ -130,6 +131,16 @@ This file is the stack's K-line register. A line is listed only when the same mo
 **Chains.** web (#1), helix (#1), tesseract (#1), popper (#1) and tulip (#1) were each built to this shape by different chains, and later work in each repository filled the same slots rather than adding new ones. Only web and tesseract have a `ref/`; helix, popper and tulip are specification only.
 
 **Falsification.** A specification whose rules live only in prose, a Graph link that is not reciprocated, or an `.og` whose checksum does not cover its body.
+
+### K10 — A fixed critic recomputes every gain
+
+**Trigger.** A generator, an agent or a self-rewrite claims that a change raised utility.
+
+**Line.** Accept the change only from a critic that is pinned before the claim, replays the change, and recomputes the utility itself. A claimed gain is never read; a change the critic cannot recompute is refused. Commit the cheap steps always; commit the composed result only when the critic says it is earned.
+
+**Chains.** The `surface1` Critic replays each Generator witness and refuses `no_gain` (web #13, contract §18), and the `trace1` critic recomputes every step's utility and withholds a trace head unless its steps are a recalled K-line (contract §19); the graph RSI environment gates self-rewrites on a fixed von Neumann critic, and trusting claimed gains admitted 66% harmful rewrites (research `graph-scaling-laws.md` §9 R13); helix's SP1 critic guest re-checks every DAH invariant itself from the private witness and commits only the resulting `O(x)` (helix `critic/guest`).
+
+**Falsification.** A committed gain in the stack that its critic did not recompute, or a critic chosen after the claim it judges.
 
 ## Use
 

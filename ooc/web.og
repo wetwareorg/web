@@ -1,11 +1,11 @@
 ::meta
 title: web route and file index
-version: 10
+version: 11
 updated: 2026-12-01
-domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|dah|media|on-chain|dna-primitive|stack|tensor-map
+domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|dah|reasoning-trace|type1-type2|media|on-chain|dna-primitive|stack|tensor-map
 scope: all
 governs: docs/follow-agent-contract.md
-checksum: sha256:b6af7a4cf2712962b0707a9b1a8086b3fe43af3c719a18d4337b7a0e6d3f531e
+checksum: sha256:280b55d63fbbb3ccef2b38d15bd2bd0e7638aa830362aa745a6bd851b00cf94e
 ::end
 
 ::schema
@@ -34,7 +34,8 @@ tune | system | all | 1.00 | tinker-api, trainer, forward-backward, optim-step, 
 tmap1 | system | all | 1.00 | tensor-map, .tmap, tensorflow-DataType, TensorProto, tensor-root, exact-or-view, T1-T4
 kline1 | system | all | 1.00 | k-line, composition-function, induction, grow, utility-psnr, recall-2-targets, kline-head, L1-L5
 surface1 | system | all | 1.00 | interaction-surface, dah-2, og-dah/1, join-semilattice, ox-112, generator-godel, critic-von-neumann, I1-I6
-klines | memory | all | 1.00 | k-line, minsky-1980, replicated, refuse-never-guess, computed-verdict, exact-or-view, one-root-rule, replay-normative, machine-is-data, pin-never-vendor, finalized-block, specbase-shape, K1-K9
+trace1 | system | all | 1.00 | type1-step, type2-trace, step-id, trace-head, kline-gated, pinned-critic, recomputed-utility, view-and-diff, Y1-Y6
+klines | memory | all | 1.00 | k-line, minsky-1980, replicated, refuse-never-guess, computed-verdict, exact-or-view, one-root-rule, replay-normative, machine-is-data, pin-never-vendor, finalized-block, specbase-shape, fixed-critic, K1-K10
 stop | assertion | all | 1.00 | rendered, checked, sufficient
 ::end
 
@@ -66,6 +67,7 @@ Load docs/follow-agent-contract.md.
 ->[:precedes] cyber
 ->[:precedes] deep1
 ->[:precedes] surface1
+->[:precedes] trace1
 ->[:precedes] tune
 ->[:refuses] bad_magic
 ->[:refuses] bad_header
@@ -314,6 +316,25 @@ Load docs/follow-agent-contract.md §17. samples/luma.kline is recalled (32.47, 
 ::end
 ::end
 
+::node [id=trace1 type=system confidence=1.00 scope=all updated=2026-12-01]
+::dense
+ref=ref/trace.py|step=sha256(step1||web||in||out)|r0=sha256(trace1||target)|r=sha256(r||step)|commit=n>=2&rises&recalled-kline|refuse=not_kline|no_gain|critic=pinned-sha256|views=16x16+diff|Y1-Y6
+::end
+::full
+Load docs/follow-agent-contract.md §19. samples/astronaut-64.luma.trace is committed by samples/luma.kline; samples/astronaut-64.luma-curve.trace rises 32.47 -> 32.55 dB but is refused not_kline. Pins in web.json traces. A view, not a store.
+::end
+::edges
+->[:requires] deep1
+->[:requires] kline1
+->[:requires] loop1
+->[:requires] klines
+->[:refuses] bad_trace
+->[:refuses] not_kline
+->[:refuses] no_gain
+->[:refuses] bad_head
+::end
+::end
+
 ::node [id=surface1 type=system confidence=1.00 scope=all updated=2026-12-01]
 ::dense
 ref=ref/surface.py|schema=og-dah/1|join=associative-commutative-idempotent|interact=exact_forward(state,action)|generator=godel-machine|critic=von-neumann-zkvm|ox=112B|anchor=bases:anchorDah|I1-I6
@@ -365,10 +386,11 @@ v2=dna1-cipher|cgr|astronaut-64-dna
 v3=loop1-pseudovisual-cot|astronaut-64-loop
 v4=dna-primitive|stack-map|S1-S6
 v5=tmap1-tensor-maps|tensorflow-DataType|S7|T1-T4
-v6=k-line-register|replicated-moves|K1-K9
+v6=k-line-register|replicated-moves|K1-K10
 v7=deep1-composition|stage-chain|C1-C5|cgr1-and-qr-excised
 v8=kline1-compositions-as-klines|grow-by-induction|coffee-64-sample|L1-L5
 v9=exact-decode-q30|loop1-changed-max|vote-margins|tune-node|graph-backlinks
 v10=surface1-uat-interaction-surfaces|og-dah/1|generator-godel-vs-critic-von-neumann|ox-112|I1-I6
+v11=trace1-type1-steps-type2-traces|kline-gated-head|pinned-critic|K10|Y1-Y6
 ::end
 ::end

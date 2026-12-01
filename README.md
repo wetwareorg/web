@@ -54,6 +54,7 @@ Across the wetware stack, DNA means one thing: a single sequence over `ACGT`, na
 | deep net (`deep1`) | web | deep head |
 | K-line (`kline1`) | web | K-line head |
 | interaction surface (`surface1`) | web | DAH root & 112-byte `O(x)` |
+| reasoning trace (`trace1`) | web | step ids & trace head |
 | chain of thought (`loop1`) | web | loop head |
 | build plan (`.tess`) | [tesseract](https://github.com/wetwareorg/tesseract) | plan root |
 | any object above, as tensors (`.tmap`) | web ([`tensor.md`](tensor.md)) | tensor root |
@@ -136,6 +137,18 @@ python ref/surface.py check samples/astronaut-64.surface.txt
 python ref/surface.py head  samples/astronaut-64.surface.txt
 ```
 
+## Reasoning traces: `trace1`
+
+A `trace1` record (contract §19, [`ref/trace.py`](ref/trace.py)) reads a deep net as reasoning. Each shallow web applied once is a **Type 1 step**: committed by its own hash, scored against a target, and drawn as a 16 × 16 picture with a diff against the target's picture. The deep net is a **Type 2 trace**, the induction over those steps, and its head is committed only if the steps after the first are a recalled K-line and each raised utility. A fixed critic, pinned in the header, recomputes every value (WET-153 §9 R13).
+
+[`samples/astronaut-64.luma.trace`](samples/astronaut-64.luma.trace) is committed by `samples/luma.kline`. [`samples/astronaut-64.luma-curve.trace`](samples/astronaut-64.luma-curve.trace) raises utility at every step (32.47 then 32.55 dB) but is refused `not_kline`, because its K-line did not hold on the coffee; its three steps stay committed.
+
+```sh
+python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png \
+  samples/astronaut-64.web samples/luma.web --kline samples/luma.kline
+python ref/trace.py head samples/astronaut-64.luma-curve.trace
+```
+
 ## What is in this repository
 
 | Path | What it covers |
@@ -158,6 +171,7 @@ python ref/surface.py head  samples/astronaut-64.surface.txt
 | [`ref/deep.py`](ref/deep.py) | The `deep1` composition: shallow webs into a deep net, interfaces hash-chained. |
 | [`ref/compose.py`](ref/compose.py) | The `kline1` K-lines: compositions recalled once they worked twice, deep nets grown by induction. |
 | [`ref/surface.py`](ref/surface.py) | The `surface1` UAT interaction surfaces: `%og-dah/1` join-semilattice DAH, Generator vs Critic loop, 112-byte `O(x)`. |
+| [`ref/trace.py`](ref/trace.py) | The `trace1` reasoning traces: shallow webs as committed Type 1 steps, deep nets as Type 2 traces committed only by a recalled K-line. |
 | [`ref/loop.py`](ref/loop.py) | The `loop1` pseudovisual chain of thought: think, hypothesize, act, observe. |
 | [`web.json`](web.json) | Pins for the sample: source hash, web root, size and PSNR, and its DNA sequence. |
 | [`ooc/web.og`](ooc/web.og) | A compact map of the files, for agents that traverse links. |
