@@ -780,7 +780,11 @@ def parse(text: str) -> tuple[Dah, list[tuple[str, str, bytes | None]], str, int
             raise Refusal("bad_surface", f"admitted round {i} missing O(x)")
         if verdict_s.startswith("refused:") and ox_s != "none":
             raise Refusal("bad_surface", f"refused round {i} must have ox=none")
-        rounds.append((rm[2], verdict_s, None if ox_s == "none" else bytes.fromhex(ox_s)))
+        ox_b = None if ox_s == "none" else bytes.fromhex(ox_s)
+        if ox_b is not None:
+            if len(ox_b) != OX_LEN or struct.unpack(">I", ox_b[:4])[0] != DAH_VERSION:
+                raise Refusal("bad_surface", f"round {i} invalid O(x) header")
+        rounds.append((rm[2], verdict_s, ox_b))
         pos += 1
 
     dm = DAH_RE.fullmatch(lines[pos])

@@ -316,6 +316,10 @@ class PinnedSampleAndFormat(unittest.TestCase):
         # Admitted round with ox=none -> bad_surface
         bad_ox = text.replace("verdict=admitted ox=", "verdict=admitted ox=none #", 1)
         refuses(self, "bad_surface", surface.parse, bad_ox)
+        # Admitted round with wrong O(x) binary version -> bad_surface (both parse and tensor.of_surface)
+        bad_ver = text.replace("verdict=admitted ox=00000002", "verdict=admitted ox=00000001", 1)
+        refuses(self, "bad_surface", surface.parse, bad_ver)
+        refuses(self, "bad_surface", tensor.of_surface, bad_ver)
 
     def test_cli(self):
         p = str(path(SURF["records"][0]["path"]))
