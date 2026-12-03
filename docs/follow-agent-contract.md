@@ -609,7 +609,7 @@ step    := "%step " i " web=" root " in=" in_i " out=" out_i " d=" d " utility="
 
 ## §20 Port edges `port1`
 
-`port1` edges are the shallow-network messaging primitive for the Reactor Networking Protocol (`git/1` + `bit/1` + `port/1` under `P == NP` and HOTL). Each 129-byte edge cites a source head, a receiver-pinned canonical `web1` shallow network (`<= 65,536` bytes), the SHA-256 of replayed output levels, and one receiver-declared combine mode. The 129-byte layout, refusal codes, and golden vectors match [`catalog/systems/port-1.md`](https://github.com/wetwareorg/catalog/blob/main/systems/port-1.md).
+`port1` edges are the shallow-network messaging primitive for the Reactor Networking Protocol (`git/1` + `bit/1` + `port/1` under `P == NP` and HOTL — Human Out of the Loop). Each 129-byte edge cites a source head, a receiver-pinned canonical `web1` shallow network (`<= 65,536` bytes), the SHA-256 of replayed output levels, and one receiver-declared combine mode. The 129-byte layout, refusal codes, and golden vectors match [`catalog/systems/port-1.md`](https://github.com/wetwareorg/catalog/blob/main/systems/port-1.md).
 
 ```text
 iface  = sha256(receiver-pinned canonical web1 bytes)   # cache key; evaluation is the check

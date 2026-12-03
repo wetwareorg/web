@@ -41,7 +41,7 @@ wetwareorg
   catalog     git/1  receipt                              (content-addressed graph root)
               bit/1  edge stamp                            (work over a fresh challenge)
               port/1 flat edge                             (129-byte citation replayed on pinned .web)
-  helix       msg/1  reactor network                       (open-web want/have/same/append, HOTL)
+  helix       msg/1  reactor network                       (open-web want/have/same/append, HOTL: Human Out of the Loop)
               page   dna:<sequence root>                   (indexes the same content identity)
 ```
 

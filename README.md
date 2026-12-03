@@ -1,6 +1,6 @@
 # web
 
-**Bounded shallow neural networks (`web1`, `<= 65,536` B, Q30 `exact_forward`) as a receiver-pinned primitive for the wetware Reactor Networking Protocol (`P == NP`, HOTL).**
+**Bounded shallow neural networks (`web1`, `<= 65,536` B, Q30 `exact_forward`) as a receiver-pinned primitive for the wetware Reactor Networking Protocol (`P == NP`, HOTL — Human Out of the Loop).**
 
 > web is academic research material. A web is a lossy approximation of its source, not a copy, a proof of authorship or a licence to it. (Full text: [`DISCLAIMER`](DISCLAIMER).)
 
