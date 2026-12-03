@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import json
 import os
@@ -345,6 +346,29 @@ class Git1Surface(unittest.TestCase):
         self.assertEqual(edge.eid().hex(), record["edge_id"])
         self.assertEqual(edge.tgt[0].vid.hex(), record["dst"])
         self.assertEqual(surface.main(["verify", str(Path(ROOT, record["path"]))]), 0)
+
+    def test_git1_graph_json_requires_canonical_hex_and_reference_keys(self):
+        record = PINS["git1"]["records"][0]
+        original = json.loads(Path(ROOT, record["path"]).read_text("ascii"))
+        mutations = {
+            "uppercase payload": lambda data: data["base"]["vertices"][0].update(
+                payload=data["base"]["vertices"][0]["payload"].upper()
+            ),
+            "extra reference key": lambda data: data["delta"]["edges"][0]["src"][0].update(
+                extra="not-allowed"
+            ),
+            "uppercase reference vid": lambda data: data["delta"]["edges"][0]["src"][0].update(
+                vid=data["delta"]["edges"][0]["src"][0]["vid"].upper()
+            ),
+        }
+        for name, mutate in mutations.items():
+            with self.subTest(case=name):
+                data = copy.deepcopy(original)
+                mutate(data)
+                mutated_text = json.dumps(data, indent=2, sort_keys=True) + "\n"
+                with self.assertRaises(surface.Refusal) as error:
+                    surface.parse_git1_record(mutated_text)
+                self.assertEqual(error.exception.code, "bad_surface")
 
 
 if __name__ == "__main__":

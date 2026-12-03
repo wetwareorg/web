@@ -977,7 +977,10 @@ def _git1_graph_from_json(value: object) -> git1.Graph:
     edge_ids = [edge.eid() for edge in edges]
     if vertex_ids != sorted(set(vertex_ids)) or edge_ids != sorted(set(edge_ids)):
         raise Refusal("bad_surface", "graph entries are not strictly sorted")
-    return git1.Graph(tuple(vertices), tuple(edges))
+    graph = git1.Graph(tuple(vertices), tuple(edges))
+    if value != _git1_graph_to_json(graph):
+        raise Refusal("bad_surface", "graph is not canonical")
+    return graph
 
 
 def parse_git1_record(text: str) -> tuple[git1.Graph, git1.Graph, dict, bytes, dict]:
