@@ -61,15 +61,7 @@ Reading the column: each row's object is named by exactly one value, and that va
 
 ## Rules
 
-The normative statement is `docs/follow-agent-contract.md` §13. In short:
-
-- **One primitive (S1).** Anything the stack calls DNA is a sequence as `dna.md` defines it. `dna1`, `pool1` oligos and a `tesseract` target or part are the same object under extra constraints, never a different dialect.
-- **One root rule (S2).** A sequence root is `sha256(ascii(seq))`, and a chain root is `sha256(salt || ascii(seq))` with a 32-byte salt. Nothing else hashes a sequence. Bases `root` and helix `sequence-root` are chain roots; a tesseract target and a loop header carry sequence roots. They meet only through a token id, and only a salt holder can show the two roots name one sequence.
-- **No crossed names (S3).** A web root, a sequence root, a deep head, a loop head, a plan root and a locus root name different objects. One is never accepted where another is required.
-- **Bases stay in sequence files (S4).** The chain stores a root and a length. A helix page stores claims about a chromosome. A view, a diff, a loop and a deep record store levels, counts and hashes. None of them stores a base.
-- **Two-way or a view (S5).** `web ↔ dna1` and `sequence ↔ pool1` are exact both ways. `media → web` is a measured approximation, and `sequence → loop` and `webs → deep record` are views regenerated on demand. A view is never read back as data: web refuses it by §1, helix by `reverse_flow`.
-- **Refuse, never guess (S6).** Every conversion in the stack returns a sequence the data determines, or a stable refusal code.
-- **One tensor map (S7).** Every object above has exactly one `tmap1` tensor map ([`tensor.md`](../tensor.md), §14): named tensors with TensorFlow `DataType`s, named by a **tensor root**. The repository that owns the object defines its map; it is how any layer hands its object to a network. The map's kind is in its bytes, so a tensor root is never taken for another name (S3), and only `sequence` and `pool` maps hold bases (S4).
+The rules S1–S7 are `docs/follow-agent-contract.md` §13 and are stated only there: one primitive, one root rule, no crossed names, bases stay in sequence files, two-way or a view, refuse never guess, one tensor map.
 
 ## Direction
 
