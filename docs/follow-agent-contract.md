@@ -131,7 +131,7 @@ decode(web):
 exact_decode(web):
   Q := 2^30; every weight w (binary16) is the integer w·2^24
   a_i := round_half_even((2i - (n - 1))·Q / (n - 1))                          # the axis in Q30
-  mul(h, W) := floor(h·(W >> 24)) + floor((h·(W & (2^24 - 1)) + 2^23) / 2^24) # per term, summed; Q30·Q24 -> Q30
+  mul(h, W) := Σ(h·(W >> 24)) + floor((Σ(h·(W & (2^24 - 1))) + 2^23) / 2^24) # summed before rounding; Q30·Q24 -> Q30
   sin(z) := T[k] + floor((T[k+1] - T[k])·f / 2^32)                           # z in Q30 radians
     p := floor(|z|·round(2^98/2π) / 2^64) mod 2^64, negated mod 2^64 if z < 0 # a turn in Q64
     k := p >> 48, f := (p >> 16) & (2^32 - 1)
@@ -193,7 +193,11 @@ Agents match on codes, never on message text.
 | `unknown_vertex` | a DAH or git/1 edge references a vertex absent from the joined graph (§18, D3) |
 | `unsorted_or_dup` | a DAH or git/1 edge's sources or targets are not strictly ascending by 32-byte value (§18, D4) |
 | `rank_mismatch` | a git/1 edge reference's rank differs from the referenced vertex rank (§18, D5) |
-| `collision` | a git/1 vertex identifier maps to different vertex tuples (§18, D6) |
+| `collision` | a git/1 vertex or edge identifier, or a port1 edge identifier, maps to different tuples (§18 D6, §20) |
+| `bad_edge` | a port1 text record breaks the §20 grammar or 129-byte edge layout (§20) |
+| `unpinned` | a port1 `iface` is not locally pinned, or a `max` cut lacks a `trust_cone` or includes an untrusted `src` head (§20) |
+| `combine_conflict` | a port1 edge's `combine` differs from the receiver-declared cut combine (§20) |
+| `no_head` | a port1 cut is empty, or a `none`/`id` cut has more than one unique edge (§20) |
 | `no_gain` | a Generator self-rewrite or targeted composition does not strictly raise utility (§18), or a trace has fewer than two steps or a step after the first that does not raise utility (§19) |
 | `bad_trace` | a trace1 record breaks the §19 grammar: header, critic id, step count, numbering, fields or commit line (§19) |
 | `not_kline` | a trace's steps after the first are not a recalled K-line among those offered, so its head is withheld (§19) |
@@ -623,10 +627,10 @@ out    = sha256(row_major_uint8(levels))
 
 | Id | Predicate |
 |---|---|
-| P1 | `src`, `iface`, `out`, and `dst` are 32-byte values and the edge id is SHA-256 of the canonical 129-byte encoding |
+| P1 | `src`, `iface`, `out`, and `dst` are 32-byte values and the edge id is `sha256("port1\0" || edge129)`; distinct edges sharing an edge id refuse `collision` |
 | P2 | the receiver pin parses as canonical `web1` (`bad_weight` otherwise), hashes to `iface`, and exactly replays `out` via Q30 `exact_forward` |
 | P3 | joined edges match the receiver-declared `combine` and `iface`; `cat` and cone-scoped `max` are deterministic and edge-set union is associative, commutative, and idempotent |
-| P4 | missing pins, non-`web1` pins, hash mismatches, untrusted `max` sources, conflicting modes, invalid heads, and multi-edge `none`/`id` cuts refuse using the catalog refusal codes |
+| P4 | missing pins, non-`web1` pins, hash mismatches, `max` cuts without a `trust_cone` or with untrusted `src` heads, `port1` collisions, conflicting modes, invalid heads, and multi-edge `none`/`id` cuts refuse using the catalog refusal codes |
 
 ## Citations
 

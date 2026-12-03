@@ -57,22 +57,33 @@ def _read_png(data):
             raise Refusal("bad_media", f"bad CRC in {kind!r}")
         pos += 12 + n
         if kind == b"IHDR":
+            if ihdr is not None or len(body) != 13:
+                raise Refusal("bad_media", "duplicate or malformed IHDR")
             ihdr = struct.unpack(">IIBBBBB", body)
         elif kind == b"IDAT":
+            if ihdr is None:
+                raise Refusal("bad_media", "IDAT before IHDR")
             idat += body
         elif kind == b"IEND":
             end = True
             break
     if ihdr is None or not end:
         raise Refusal("bad_media", "missing IHDR or IEND")
-    w, h, depth, ctype, _, _, interlace = ihdr
+    w, h, depth, ctype, comp, flt, interlace = ihdr
     channels = {0: 1, 2: 3, 6: 4}.get(ctype)
-    if depth != 8 or channels is None or interlace != 0:
-        raise Refusal("bad_media", "only 8-bit non-interlaced gray, RGB or RGBA")
-    raw = zlib.decompress(idat)
+    if w == 0 or h == 0 or depth != 8 or channels is None or comp != 0 or flt != 0 or interlace != 0:
+        raise Refusal("bad_media", "only non-empty 8-bit non-interlaced gray, RGB or RGBA")
     stride = w * channels
-    if len(raw) != h * (stride + 1):
-        raise Refusal("bad_media", "pixel data has the wrong length")
+    expected_raw = h * (stride + 1)
+    if expected_raw > 64 * 1024 * 1024:
+        raise Refusal("bad_media", "decoded PNG exceeds safety bound")
+    try:
+        dec = zlib.decompressobj()
+        raw = dec.decompress(idat, expected_raw + 1)
+        if not dec.eof or dec.unconsumed_tail or len(raw) != expected_raw:
+            raise Refusal("bad_media", "pixel data has the wrong length")
+    except zlib.error as err:
+        raise Refusal("bad_media", f"invalid zlib stream: {err}") from err
     out = np.zeros((h, stride), dtype=np.uint8)
     prev = np.zeros(stride, dtype=np.int32)
     for y in range(h):
@@ -143,9 +154,16 @@ def pack(grid, d_out, hidden, omega0, params):
         head += struct.pack("<" + "H" * len(grid), *grid) + struct.pack("<BHB", d_out, hidden, DTYPE_F16)
     except struct.error:
         raise Refusal("bad_header", "field out of range")
+    expected_shapes = shapes(len(grid), d_out, hidden)
+    if len(params) != len(expected_shapes):
+        raise Refusal("bad_weight", f"expected {len(expected_shapes)} parameter tensors, got {len(params)}")
     body = b""
-    for p, s in zip(params, shapes(len(grid), d_out, hidden)):
-        q = np.asarray(p, dtype=np.float64).reshape(s).astype("<f2")
+    for p, s in zip(params, expected_shapes, strict=True):
+        try:
+            with np.errstate(over="ignore"):
+                q = np.asarray(p, dtype=np.float64).reshape(s).astype("<f2")
+        except ValueError as err:
+            raise Refusal("bad_weight", f"parameter shape mismatch for {s}") from err
         q[q == 0] = 0  # drop negative zero
         if not np.all(np.isfinite(q)):
             raise Refusal("bad_weight", "weight overflows float16")

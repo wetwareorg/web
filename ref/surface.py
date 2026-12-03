@@ -175,6 +175,9 @@ class Dah:
 
     def add_vertex(self, v: Vertex) -> str:
         key = v.vid
+        prior = self.vertices.get(key)
+        if prior is not None and prior != v:
+            raise Refusal("collision", f"conflicting vertex for vid {key}")
         self.vertices[key] = v
         return key
 
@@ -197,14 +200,25 @@ class Dah:
             if self.vertices[t].rank <= max_src:
                 raise Refusal("rank_violation", f"target rank {self.vertices[t].rank} <= max source rank {max_src}")
         key = e.eid
+        prior = self.edges.get(key)
+        if prior is not None and prior != e:
+            raise Refusal("collision", f"conflicting edge for eid {key}")
         self.edges[key] = e
         return key
 
     def join(self, other: Dah) -> Dah:
         """Semilattice join (`⊔`): associative, commutative, idempotent union by content address."""
         out = self.copy()
-        out.vertices.update(other.vertices)
-        out.edges.update(other.edges)
+        for key, v in other.vertices.items():
+            prior = out.vertices.get(key)
+            if prior is not None and prior != v:
+                raise Refusal("collision", f"conflicting vertex for vid {key}")
+            out.vertices[key] = v
+        for key, e in other.edges.items():
+            prior = out.edges.get(key)
+            if prior is not None and prior != e:
+                raise Refusal("collision", f"conflicting edge for eid {key}")
+            out.edges[key] = e
         return out
 
     def max_rank(self) -> int:
@@ -222,7 +236,7 @@ class Dah:
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Dah):
             return False
-        return set(self.vertices.keys()) == set(other.vertices.keys()) and set(self.edges.keys()) == set(other.edges.keys())
+        return self.vertices == other.vertices and self.edges == other.edges
 
 
 def ox(observer_tag: int, prev: Dah, delta: Dah) -> bytes:
@@ -623,7 +637,7 @@ class Critic:
         adapter_root = tensor.root(adapter_blob)
         replayed = tune.merge(base_blob, adapter_blob)
         merged_root = web.root(replayed)
-        if merged_root != web.root(claimed_merged):
+        if replayed != claimed_merged:
             raise Refusal("mismatch", "merged web does not replay from base + adapter")
 
         u_before = compose.utility(web.exact_decode(base_blob), media)
@@ -694,7 +708,7 @@ class Critic:
             raise Refusal("root_mismatch", f"state vertex payload != {state_h}")
         replayed = interact(state_arr, act_arr, stage_blob)
         next_h = deep.out_root(replayed)
-        if next_h != deep.out_root(claimed_next):
+        if not np.array_equal(replayed, claimed_next):
             raise Refusal("mismatch", "interaction next_levels does not replay")
 
         act_h = ZERO32 if act_arr is None else deep.out_root(act_arr)
@@ -733,26 +747,29 @@ class Git1Critic:
         return challenge
 
     def verify(self, previous: git1.Graph, proposal: Git1Proposal) -> Git1Verdict:
+        if not isinstance(proposal.stamp, dict):
+            raise Refusal("bad_stamp")
+        if (
+            not isinstance(proposal.challenge, bytes)
+            or len(proposal.challenge) != 32
+            or proposal.challenge not in self.known_challenges
+            or proposal.stamp.get("challenge") != proposal.challenge.hex()
+        ):
+            # Allow malformed stamps to surface `bad_stamp` before `stale_challenge`.
+            if not bit1._shape(proposal.stamp):
+                raise Refusal("bad_stamp")
+            raise Refusal("stale_challenge")
+        expected_payload = git1.root(proposal.delta)
         code = bit1.verify(
             proposal.stamp,
             self.minimum_bits,
             self.known_challenges,
             self.used_challenges,
+            expected_scope=GIT1_SCOPE,
+            expected_payload=expected_payload,
         )
         if code is not None:
             raise Refusal(code)
-        if (
-            not isinstance(proposal.challenge, bytes)
-            or len(proposal.challenge) != 32
-            or proposal.challenge not in self.known_challenges
-            or proposal.stamp["challenge"] != proposal.challenge.hex()
-        ):
-            raise Refusal("stale_challenge")
-        if (
-            proposal.stamp["scope"] != GIT1_SCOPE
-            or proposal.stamp["payload"] != git1.root(proposal.delta).hex()
-        ):
-            raise Refusal("stamp_mismatch")
         admitted = Git1Proposal(
             delta=proposal.delta,
             stamp=proposal.stamp,
@@ -780,6 +797,10 @@ def play(
             cur = v.next_dah
             verdicts.append(v)
         except Refusal as err:
+            try:
+                delta_root = p.delta.root()
+            except Refusal:
+                delta_root = ZERO32
             verdicts.append(
                 Verdict(
                     admitted=False,
@@ -788,7 +809,7 @@ def play(
                     ox_bytes=None,
                     ox_sha256=None,
                     prev_root=cur.root(),
-                    delta_root=p.delta.root(),
+                    delta_root=delta_root,
                     next_root=cur.root(),
                     max_rank=cur.max_rank(),
                     next_dah=cur.copy(),
@@ -873,6 +894,7 @@ def parse(text: str) -> tuple[Dah, list[tuple[str, str, bytes | None]], str, int
         pos += 1
 
     rounds: list[tuple[str, str, bytes | None]] = []
+    last_ox: bytes | None = None
     for i in range(nr):
         rm = ROUND_RE.fullmatch(lines[pos])
         if not rm or int(rm[1]) != i:
@@ -886,6 +908,9 @@ def parse(text: str) -> tuple[Dah, list[tuple[str, str, bytes | None]], str, int
         if ox_b is not None:
             if len(ox_b) != OX_LEN or struct.unpack(">I", ox_b[:4])[0] != DAH_VERSION:
                 raise Refusal("bad_surface", f"round {i} invalid O(x) header")
+            if last_ox is not None and ox_b[8:40] != last_ox[72:104]:
+                raise Refusal("bad_surface", f"round {i} O(x) prev_root does not chain")
+            last_ox = ox_b
         rounds.append((rm[2], verdict_s, ox_b))
         pos += 1
 
@@ -895,6 +920,9 @@ def parse(text: str) -> tuple[Dah, list[tuple[str, str, bytes | None]], str, int
     want_root, want_rank = dah.root(), dah.max_rank()
     if dm[1] != want_root or int(dm[2]) != want_rank:
         raise Refusal("bad_head", f"dah root is {want_root} max_rank={want_rank}")
+    if last_ox is not None:
+        if last_ox[72:104].hex() != want_root or struct.unpack(">Q", last_ox[104:112])[0] != want_rank:
+            raise Refusal("bad_head", "final admitted O(x) does not match %dah")
     return dah, rounds, want_root, want_rank
 
 
@@ -1007,10 +1035,10 @@ def parse_git1_record(text: str) -> tuple[git1.Graph, git1.Graph, dict, bytes, d
     stamp = data["stamp"]
     if not isinstance(stamp, dict):
         raise Refusal("bad_stamp")
-    try:
-        challenge = bytes.fromhex(stamp["challenge"])
-    except (KeyError, TypeError, ValueError) as err:
-        raise Refusal("bad_stamp") from err
+    challenge_hex = stamp.get("challenge")
+    if not isinstance(challenge_hex, str) or not HEX32.fullmatch(challenge_hex):
+        raise Refusal("bad_stamp")
+    challenge = bytes.fromhex(challenge_hex)
     return base, delta, stamp, challenge, data
 
 

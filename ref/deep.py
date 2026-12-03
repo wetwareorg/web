@@ -51,8 +51,8 @@ def compose(blobs):
 
 def _apply_stage(w, levels):
     prev = np.asarray(levels, dtype=np.uint8)
-    if prev.ndim < 2:
-        raise web.Refusal("bad_stage", f"stage input needs grid + channels, got {prev.shape}")
+    if prev.ndim < 2 or prev.size == 0:
+        raise web.Refusal("bad_stage", f"stage input needs non-empty grid + channels, got {prev.shape}")
     want = (LEVELS,) * prev.shape[-1]
     if w["grid"] != want:
         raise web.Refusal("bad_stage", f"stage grid {w['grid']}, interface needs {want}")

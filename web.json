@@ -166,6 +166,7 @@
         "iface_path": "samples/astronaut-64.curve.web",
         "edge_id": "45bdd6578b234baa1aa7b090c1f7a73db4ee04ea4e65774eff81d6ff420399bc",
         "dst": "58f83cb38acdb3b86bd82b93ed8fd30869cf8e7dada92eb8b2001ef180576a23",
+        "combine": 1,
         "joined_head": "0f7a255eca9f5483edbe2ee984ffda16473b27c3c33865c08c580b9b4944e778"
       }
     ]

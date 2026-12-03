@@ -116,7 +116,7 @@ def judge(blobs, utilities, klines):
 
 def record(blobs, target, klines=()):
     """The trace1 text: header, the target's picture, one committed block per step, then the commit line."""
-    if len(blobs) > deep.MAX_STAGES:
+    if not 1 <= len(blobs) <= deep.MAX_STAGES:
         raise web.Refusal("bad_stage", f"{len(blobs)} stages, 1-{deep.MAX_STAGES}")
     target = np.ascontiguousarray(target, np.uint8)
     grid = web.unpack(blobs[0])["grid"]
@@ -151,7 +151,13 @@ def parse(text):
     m = HEADER.fullmatch(lines[0])
     n = int(m[1]) if m else 0
     per = 1 + (1 + SIZE + 2) + 1 + (SIZE + 2)
-    if not m or m[4] != CRITIC_ID or len(lines) != 2 + SIZE + 2 + n * per + 1 or lines[1] != f"%target size={SIZE}":
+    if (
+        not m
+        or not 1 <= n <= deep.MAX_STAGES
+        or m[4] != CRITIC_ID
+        or len(lines) != 2 + SIZE + 2 + n * per + 1
+        or lines[1] != f"%target size={SIZE}"
+    ):
         raise web.Refusal("bad_trace", "header, critic, step count or target line")
     out = []
     for i in range(n):
@@ -169,6 +175,9 @@ def parse(text):
 def head(text):
     """The committed head after checking every step id and the chain (no webs needed); None if refused."""
     t, rows, commit = parse(text)
+    grid = tuple(int(x) for x in HEADER.fullmatch(text.split("\n", 1)[0])[2].split("x"))
+    if rows[0][1] != grid_root(grid):
+        raise web.Refusal("bad_trace", "step 0 does not start from grid root")
     for i, (w, a, o, _, _, s) in enumerate(rows):
         if step_id(w, a, o) != s:
             raise web.Refusal("bad_head", f"step {i} id is {step_id(w, a, o)}")
@@ -176,6 +185,8 @@ def head(text):
             raise web.Refusal("bad_trace", f"step {i} does not read step {i - 1}")
     if isinstance(commit, str):
         return None
+    if len(rows) < 2 or not compose.supports([r[4] for r in rows]):
+        raise web.Refusal("bad_head", "committed trace requires >= 2 steps with strictly rising utility")
     want = chain(t, [r[5] for r in rows])[-1]
     if commit[0] != want:
         raise web.Refusal("bad_head", f"head is {want}")

@@ -75,6 +75,9 @@ def verify(
     known_challenges: Set[bytes],
     used_challenges: MutableSet[bytes],
     digest: Hash = b3,
+    *,
+    expected_scope: str | None = None,
+    expected_payload: bytes | None = None,
 ) -> str | None:
     if not _shape(stamp):
         return "bad_stamp"
@@ -85,6 +88,10 @@ def verify(
         return "weak_stamp"
     payload = bytes.fromhex(stamp["payload"])
     challenge = bytes.fromhex(stamp["challenge"])
+    if expected_scope is not None and stamp["scope"] != expected_scope:
+        return "stamp_mismatch"
+    if expected_payload is not None and payload != expected_payload:
+        return "stamp_mismatch"
     if challenge not in known_challenges or challenge in used_challenges:
         return "stale_challenge"
     if leading_zero_bits(
@@ -104,6 +111,24 @@ def mint(
 ) -> dict[str, str | int]:
     if isinstance(bits, bool) or not 0 <= bits <= 255:
         raise ValueError("bits must be a u8")
+    if not SCOPE_RE.fullmatch(scope):
+        raise ValueError("invalid scope")
+    if not isinstance(payload, bytes) or len(payload) != 32 or not isinstance(challenge, bytes) or len(challenge) != 32:
+        raise ValueError("payload and challenge must be 32 bytes")
+    if digest is b3:
+        prefix = blake3(b"bit/1\0" + lp(scope.encode("utf-8")) + payload + challenge)
+        for counter in range(0x10000000000000000):
+            h = prefix.copy()
+            h.update(counter.to_bytes(8, "big"))
+            if leading_zero_bits(h.digest()) >= bits:
+                return {
+                    "scope": scope,
+                    "payload": payload.hex(),
+                    "challenge": challenge.hex(),
+                    "counter": counter,
+                    "bits": bits,
+                }
+        raise OverflowError("no u64 counter satisfies the requested work")
     for counter in range(0x10000000000000000):
         if leading_zero_bits(work(scope, payload, challenge, counter, digest)) >= bits:
             return {

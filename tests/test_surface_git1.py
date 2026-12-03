@@ -370,6 +370,42 @@ class Git1Surface(unittest.TestCase):
                     surface.parse_git1_record(mutated_text)
                 self.assertEqual(error.exception.code, "bad_surface")
 
+    def test_edge_collision_trie_proof_and_no_challenge_burn(self):
+        vertices, refs, _, _, _, _ = vector_graphs()
+        edge_collision_digest = (
+            lambda data: bytes.fromhex("ee" * 32) if data.startswith(b"git-e/1\0") else git1.b3(data)
+        )
+        edge_a = git1.Edge("supports", (refs[0],), (refs[1],), bytes(32))
+        edge_b = git1.Edge("refutes", (refs[0],), (refs[1],), bytes(32))
+        with self.assertRaises(git1.Refusal) as error:
+            git1.join_validated(
+                git1.Graph(tuple(vertices[:2]), (edge_a,)),
+                git1.Graph((), (edge_b,)),
+                edge_collision_digest,
+            )
+        self.assertEqual(error.exception.code, "collision")
+        proof = git1.prove([ref.vid for ref in refs], refs[2].vid)
+        self.assertIsNotNone(proof)
+        self.assertTrue(git1.verify_proof(refs[2].vid, proof, git1.trie(ref.vid for ref in refs)))
+
+        # Refused scope/payload mismatch must NOT burn the issued challenge (I6).
+        previous, source_ref, destination, destination_ref = graph_pair()
+        delta = git1.Graph(
+            (destination,),
+            (git1.Edge("advance", (source_ref,), (destination_ref,), bytes(32)),),
+        )
+        challenge = bytes.fromhex("aa" * 32)
+        critic = surface.Git1Critic(minimum_bits=0, challenge_source=lambda _size: challenge)
+        issued = critic.issue_challenge()
+        bad_payload = bit1.mint(surface.GIT1_SCOPE, bytes(32), issued, bits=0)
+        with self.assertRaises(surface.Refusal) as error:
+            critic.verify(previous, surface.Git1Proposal(delta, bad_payload, issued))
+        self.assertEqual(error.exception.code, "stamp_mismatch")
+        self.assertNotIn(issued, critic.used_challenges)
+        good_proposal = surface.Generator.propose_git1(delta, issued, bits=0)
+        verdict = critic.verify(previous, good_proposal)
+        self.assertEqual(verdict.root, git1.root(verdict.graph))
+
 
 if __name__ == "__main__":
     unittest.main()
