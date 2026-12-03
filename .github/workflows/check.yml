@@ -20,3 +20,5 @@ jobs:
       - run: python ref/compose.py verify samples/luma.kline --stages samples/luma.web --use samples/astronaut-64.png samples/astronaut-64.web --use samples/coffee-64.png samples/coffee-64.web
       - run: python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png samples/astronaut-64.web samples/luma.web --kline samples/luma.kline samples/astronaut-64.png samples/astronaut-64.web samples/coffee-64.png samples/coffee-64.web
       - run: python ref/tensor.py map web samples/astronaut-64.web /tmp/out.tmap && cmp /tmp/out.tmap samples/astronaut-64.web.tmap
+      - name: Check non-normative Bend spike
+        run: bash spikes/bend/ci.sh
