@@ -1,6 +1,6 @@
 # web
 
-**Images stored as tiny neural networks, so deep nets can read them and be built from them.**
+**Bounded shallow neural networks (`web1`, `<= 65,536` B, Q30 `exact_forward`) as a receiver-pinned primitive for the wetware Reactor Networking Protocol (`P == NP`, HOTL).**
 
 > web is academic research material. A web is a lossy approximation of its source, not a copy, a proof of authorship or a licence to it. (Full text: [`DISCLAIMER`](DISCLAIMER).)
 
@@ -48,19 +48,20 @@ Across the wetware stack, DNA means one thing: a single sequence over `ACGT`, na
 
 | Layer | Repository | Named by |
 |---|---|---|
-| shallow network (`.web`) | web | web root |
-| sequence (`.dna`), the primitive | web | sequence root |
+| shallow network (`.web`, `<= 65,536` B) | web | web root (cache key for Q30 `exact_forward` replay) |
+| sequence (`.dna`), the base carrier | web | sequence root |
 | `arr<oligo>` (`pool1`) | web | pool digest |
-| deep net (`deep1`) | web | deep head |
-| K-line (`kline1`) | web | K-line head |
-| interaction surface (`surface1`) | web | DAH root & 112-byte `O(x)` |
+| deep net (`deep1`) | web | deep head (trajectory over shallow `web1` nodes) |
+| K-line (`kline1`) | web | K-line head (recall predicate for trust cones) |
+| interaction surface (`surface1`) | web | DAH root & `git/1` receipt |
 | reasoning trace (`trace1`) | web | step ids & trace head |
+| port edge (`port1`, §20) | web / [catalog](https://github.com/wetwareorg/catalog/blob/main/systems/port-1.md) | 129-byte edge id & locally replayed joined head |
 | chain of thought (`loop1`) | web | loop head |
-| build plan (`.tess`) | [tesseract](https://github.com/wetwareorg/tesseract) | plan root |
 | any object above, as tensors (`.tmap`) | web ([`tensor.md`](tensor.md)) | tensor root |
 | git/1 receipt | [catalog](https://github.com/wetwareorg/catalog/blob/main/systems/git-1.md) | BLAKE3 graph root |
 | bit/1 edge stamp | [catalog](https://github.com/wetwareorg/catalog/blob/main/systems/bit-1.md) | Hashcash over a fresh challenge |
-| sequence-root consumers | [bases](https://github.com/wetwareorg/bases), [med3](https://github.com/wetwareorg/med3), [helix](https://github.com/wetwareorg/helix) | `sha256(ascii(seq))`, content identity only |
+| open-web reactor network (`msg/1`) | [helix](https://github.com/wetwareorg/helix) | `git/1` heads, unowned claims & `port/1` edges |
+| falsification / auto-experiment / reactor loop | [janeway](https://github.com/wetwareorg/janeway), [popper](https://github.com/wetwareorg/popper), [procedure](https://github.com/wetwareorg/procedure) | sandboxed verdicts, local Steward charters & `.pro` specs |
 
 Only sequence files hold bases. A receipt, a page and a loop hold roots and counts; a sequence root identifies content and grants no rights over it.
 
