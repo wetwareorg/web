@@ -40,24 +40,27 @@ wetwareorg
                      loop                       │          loop1 §12
   catalog     git/1  receipt                              (content-addressed graph root)
               bit/1  edge stamp                            (work over a fresh challenge)
-  helix       page   dna:<sequence root>                   (indexes the same content identity)
+              port/1 flat edge                             (129-byte citation replayed on pinned .web)
+  helix       msg/1  reactor network                       (open-web want/have/same/append, HOTL)
+              page   dna:<sequence root>                   (indexes the same content identity)
 ```
 
 | Layer | Repository | Object | Value that crosses the boundary | Tensor map (§14) |
 |---|---|---|---|---|
 | media | `web` | a uint8 grid (an image) | `sha256` of the source file | — (mapped as its web) |
-| shallow network | `web` | `.web` weights, 2 hidden layers of sine units | **web root** `sha256(bytes)` (§4) | `web`, exact |
+| shallow network | `web` | `.web` weights, 2 hidden layers of sine units (`<= 65,536 B`) | **web root** `sha256(bytes)` (§4, cache key for Q30 `exact_forward` replay) | `web`, exact |
 | **sequence** | `web` | one `ACGT` record, the primitive | **sequence root** `sha256(ascii(seq))` (§9) | `sequence`, exact |
 | oligo pool | `web` | `arr<oligo>`, 117-nt indexed oligos | `sha256` of the pool file, plus the sequence root it rebuilds (§10) | `pool`, exact |
-| deep net | `web` | `deep1` record, webs composed stage by stage | **deep head**, the chain over stage web roots and interface roots (§16) | `deep`, view |
+| deep net | `web` | `deep1` record, trajectory over shallow `web1` nodes | **deep head**, the chain over stage web roots and interface roots (§16) | `deep`, view |
 | K-line | `web` | `kline1` record, a composition function and the uses it raised | **K-line head**, the chain over its stage web roots (§17) | `kline`, view |
 | interaction surface | `web` | `surface1` record, `join-semilattice::DAH` of UAT surfaces & Generator vs Critic rounds | **DAH root** (`%og-dah/1`) and 112-byte `O(x)` commitment (§18) | `surface`, view |
 | reasoning trace | `web` | `trace1` record, Type 1 steps (stages) and a Type 2 trace over them | **step ids** and the **trace head**, the chain over the target and step ids, withheld unless a K-line is recalled (§19) | `trace`, view |
+| port edge | `web` / `catalog` | `port1` 129-byte flat edge citing a receiver-pinned `web1` | **edge id** and **joined head** replayed via Q30 `exact_forward` (§20; zero weights or signatures on wire) | `port`, view |
 | loop | `web` | `loop1` pseudovisual chain of thought | **head**, the frame hash chain (§12) | `loop`, view |
 | build plan | `tesseract` | `.tess`, a tree of parts for one target | **plan root** `sha256` of the canonical plan bytes; its target is a sequence root | `plan` (tesseract) |
 | git/1 receipt | `catalog` | a Merkle-CRDT graph | **git/1 root**, the content-addressed graph head | `git/1` |
 | bit/1 edge stamp | `catalog` | Hashcash over a graph delta | **bit/1 stamp**, outside the graph root | `bit/1` |
-| wiki page | `helix` | page `dna:<sequence root>`, claims about content | **locus root**, the fold over the page's claims | `page` (helix) |
+| wiki page | `helix` | page `dna:<sequence root>`, claims about content | **locus root**, the fold over the page's claims (`msg/1` reactor wire) | `page` (helix) |
 
 Reading the column: each row's object is named by exactly one value, and that value is what a neighbouring repository stores, pins or commits. A layer that needs a neighbour's object fetches it by that value and checks it; it never recomputes it a second way and never renames it.
 

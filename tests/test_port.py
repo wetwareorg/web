@@ -36,18 +36,68 @@ class PortVectors(unittest.TestCase):
         edge = port.Edge(raw[:32], raw[32:64], raw[64:96], raw[96:128], raw[128])
         self.assertEqual(edge.encode(), raw)
         self.assertEqual(edge.id.hex(), VECTORS["edge_id"])
-        port.verify_edge(edge, bytes.fromhex("0102"))
+        expected_levels = bytes.fromhex(VECTORS["levels_raw"]["cat"][0]["levels_hex"])
+        port.verify_edge(edge, expected_levels)
 
     def test_cat_and_max_vector_heads(self):
-        for combine in ("cat", "max"):
+        for combine, expected_combine in (("cat", port.COMBINE_CAT), ("max", port.COMBINE_MAX)):
             edges = [edge_from(item) for item in VECTORS["edges"][combine]]
-            levels = {
+            src_levels = {
                 bytes.fromhex(item["edge_id"]): bytes.fromhex(item["levels_hex"])
-                for item in VECTORS["levels_raw"][combine]
+                for item in VECTORS["src_levels_raw"][combine]
             }
-            head, result = port.join_cut(edges, levels, {self.iface: self.pin})
+            cone = {edge.src for edge in edges} if combine == "max" else None
+            head, result = port.replay_cut(
+                edges,
+                src_levels,
+                {self.iface: self.pin},
+                expected_combine=expected_combine,
+                trust_cone=cone,
+            )
             self.assertEqual(head.hex(), VECTORS["heads"][combine]["head"])
             self.assertEqual(result.hex(), VECTORS["heads"][combine]["levels_hex"])
+
+    def test_bad_weight_first_writer_and_trust_cone(self):
+        opaque = b"opaque non-web1 bytes"
+        opaque_iface = port.sha256(opaque)
+        opaque_edge = port.make_edge(b"5" * 32, opaque_iface, port.COMBINE_ID, b"\x01")
+        with self.assertRaisesRegex(port.Refusal, "bad_weight"):
+            port.join_cut(
+                [opaque_edge],
+                {opaque_edge.id: b"\x01"},
+                {opaque_iface: opaque},
+                expected_combine=port.COMBINE_ID,
+            )
+        cat_edge = edge_from(VECTORS["edges"]["cat"][0])
+        cat_levels = {
+            cat_edge.id: bytes.fromhex(VECTORS["levels_raw"]["cat"][0]["levels_hex"])
+        }
+        with self.assertRaisesRegex(port.Refusal, "combine_conflict"):
+            port.join_cut(
+                [cat_edge],
+                cat_levels,
+                {self.iface: self.pin},
+                expected_combine=port.COMBINE_MAX,
+            )
+        max_edges = [edge_from(item) for item in VECTORS["edges"]["max"]]
+        max_levels = {
+            bytes.fromhex(item["edge_id"]): bytes.fromhex(item["levels_hex"])
+            for item in VECTORS["levels_raw"]["max"]
+        }
+        untrusted = port.make_edge(
+            b"\xff" * 32,
+            self.iface,
+            port.COMBINE_MAX,
+            max_levels[max_edges[0].id],
+        )
+        with self.assertRaisesRegex(port.Refusal, "unpinned"):
+            port.join_cut(
+                [max_edges[0], untrusted],
+                {**max_levels, untrusted.id: max_levels[max_edges[0].id]},
+                {self.iface: self.pin},
+                expected_combine=port.COMBINE_MAX,
+                trust_cone={edge.src for edge in max_edges},
+            )
 
     def test_union_laws_and_sender_weights(self):
         a, b = (set([b"a"]), set([b"b"]))
