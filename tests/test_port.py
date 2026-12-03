@@ -137,6 +137,48 @@ class PortVectors(unittest.TestCase):
         with self.assertRaisesRegex(port.Refusal, "bad_edge"):
             port.parse_record("%want\n")
 
+    def test_p_eq_np_port_hardening(self):
+        cat_edges = [edge_from(item) for item in VECTORS["edges"]["cat"]]
+        cat_levels = {
+            bytes.fromhex(item["edge_id"]): bytes.fromhex(item["levels_hex"])
+            for item in VECTORS["levels_raw"]["cat"]
+        }
+        with self.assertRaisesRegex(port.Refusal, "collision"):
+            port.join_cut(
+                cat_edges,
+                cat_levels,
+                {self.iface: self.pin},
+                expected_combine=port.COMBINE_CAT,
+                identify=lambda _edge: bytes.fromhex("dd" * 32),
+            )
+        max_edges = [edge_from(item) for item in VECTORS["edges"]["max"]]
+        max_levels = {
+            bytes.fromhex(item["edge_id"]): bytes.fromhex(item["levels_hex"])
+            for item in VECTORS["levels_raw"]["max"]
+        }
+        with self.assertRaisesRegex(port.Refusal, "unpinned"):
+            port.join_cut(
+                max_edges,
+                max_levels,
+                {self.iface: self.pin},
+                expected_combine=port.COMBINE_MAX,
+                trust_cone=None,
+            )
+        max_src_by_src = {
+            edge.src: bytes.fromhex(item["levels_hex"])
+            for edge, item in zip(max_edges, VECTORS["src_levels_raw"]["max"], strict=True)
+        }
+        head_by_src, _ = port.replay_cut(
+            max_edges,
+            max_src_by_src,
+            {self.iface: self.pin},
+            expected_combine=port.COMBINE_MAX,
+            trust_cone={edge.src for edge in max_edges},
+        )
+        self.assertEqual(head_by_src.hex(), VECTORS["heads"]["max"]["head"])
+        with self.assertRaises(ValueError):
+            port.Edge(bytes(32), bytes(32), bytes(32), bytes(32), True)
+
 
 class PortSample(unittest.TestCase):
     def test_pinned_exact_replay(self):

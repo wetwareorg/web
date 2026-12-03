@@ -46,7 +46,7 @@ class Vertex:
             raise ValueError("invalid vertex id")
         self.id.encode("utf-8")
         _u64(self.rank)
-        if len(self.payload) != 32:
+        if not isinstance(self.payload, bytes) or len(self.payload) != 32:
             raise ValueError("payload must be 32 bytes")
 
     def vid(self, digest: Hash = b3) -> bytes:
@@ -65,7 +65,7 @@ class Ref:
     rank: int
 
     def __post_init__(self) -> None:
-        if len(self.vid) != 32:
+        if not isinstance(self.vid, bytes) or len(self.vid) != 32:
             raise ValueError("reference vid must be 32 bytes")
         _u64(self.rank)
 
@@ -78,8 +78,14 @@ class Edge:
     proof: bytes
 
     def __post_init__(self) -> None:
+        if not isinstance(self.label, str):
+            raise ValueError("edge label must be a string")
         self.label.encode("utf-8")
-        if len(self.proof) != 32:
+        if not isinstance(self.src, tuple) or any(not isinstance(r, Ref) for r in self.src):
+            raise ValueError("edge src must be a tuple of Ref")
+        if not isinstance(self.tgt, tuple) or any(not isinstance(r, Ref) for r in self.tgt):
+            raise ValueError("edge tgt must be a tuple of Ref")
+        if not isinstance(self.proof, bytes) or len(self.proof) != 32:
             raise ValueError("proof must be 32 bytes")
 
     def eid(self, digest: Hash = b3) -> bytes:
@@ -133,7 +139,11 @@ def join(left: Graph, right: Graph, digest: Hash = b3) -> Graph:
         vertices[key] = vertex
     edges: dict[bytes, Edge] = {}
     for edge in left.edges + right.edges:
-        edges[edge.eid(digest)] = edge
+        key = edge.eid(digest)
+        previous_edge = edges.get(key)
+        if previous_edge is not None and previous_edge != edge:
+            raise Refusal("collision")
+        edges[key] = edge
     return Graph(
         tuple(vertices[key] for key in sorted(vertices)),
         tuple(edges[key] for key in sorted(edges)),
@@ -151,13 +161,21 @@ def validate(graph: Graph, digest: Hash = b3) -> None:
 
     _validate_edge_shapes(graph.edges)
 
+    seen_edges: dict[bytes, Edge] = {}
     for edge in graph.edges:
+        edge_key = edge.eid(digest)
+        previous_edge = seen_edges.get(edge_key)
+        if previous_edge is not None and previous_edge != edge:
+            raise Refusal("collision")
+        seen_edges[edge_key] = edge
+
         all_refs = edge.src + edge.tgt
         if any(ref.vid not in vertices for ref in all_refs):
             raise Refusal("unknown_vertex")
         if any(vertices[ref.vid].rank != ref.rank for ref in all_refs):
             raise Refusal("rank_mismatch")
-        if any(source.rank >= target.rank for source in edge.src for target in edge.tgt):
+        max_src_rank = max(source.rank for source in edge.src)
+        if any(target.rank <= max_src_rank for target in edge.tgt):
             raise Refusal("rank_violation")
 
 
@@ -169,30 +187,103 @@ def join_validated(left: Graph, delta: Graph, digest: Hash = b3) -> Graph:
     return result
 
 
+def _key_bit(key: bytes, depth: int) -> int:
+    return (key[depth // 8] >> (7 - depth % 8)) & 1
+
+
+def _split_depth(first: bytes, last: bytes, depth: int) -> int:
+    for d in range(depth, 256):
+        if _key_bit(first, d) != _key_bit(last, d):
+            return d
+    raise ValueError("duplicate trie keys cannot split")
+
+
 def trie(keys: Iterable[bytes], digest: Hash = b3) -> bytes:
     values = sorted(set(keys))
-    if any(len(key) != 32 for key in values):
+    if any(not isinstance(key, bytes) or len(key) != 32 for key in values):
         raise ValueError("trie keys must be 32 bytes")
 
-    def bit(key: bytes, depth: int) -> int:
-        return (key[depth // 8] >> (7 - depth % 8)) & 1
-
-    def tree(items: list[bytes], depth: int) -> bytes:
-        if not items:
+    def tree(start: int, end: int, depth: int) -> bytes:
+        if start == end:
             return bytes(32)
-        if len(items) == 1:
-            return _hash(b"git-leaf/1\0" + items[0], digest)
-        split_depth = next(
-            d for d in range(depth, 256) if len({bit(item, d) for item in items}) > 1
-        )
-        left = [item for item in items if bit(item, split_depth) == 0]
-        right = [item for item in items if bit(item, split_depth) == 1]
+        if start + 1 == end:
+            return _hash(b"git-leaf/1\0" + values[start], digest)
+        split = _split_depth(values[start], values[end - 1], depth)
+        lo, hi = start + 1, end
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if _key_bit(values[mid], split):
+                hi = mid
+            else:
+                lo = mid + 1
         return _hash(
-            b"git-node/1\0" + tree(left, split_depth + 1) + tree(right, split_depth + 1),
+            b"git-node/1\0" + tree(start, lo, split + 1) + tree(lo, end, split + 1),
             digest,
         )
 
-    return tree(values, 0)
+    return tree(0, len(values), 0)
+
+
+def prove(keys: Iterable[bytes], target: bytes, digest: Hash = b3) -> list[tuple[int, bytes]] | None:
+    """Return bottom-up `(side, sibling_root)` inclusion proof for `target`, or `None` if absent."""
+    if not isinstance(target, bytes) or len(target) != 32:
+        raise ValueError("target key must be 32 bytes")
+    values = sorted(set(keys))
+    if any(not isinstance(key, bytes) or len(key) != 32 for key in values):
+        raise ValueError("trie keys must be 32 bytes")
+    if target not in values:
+        return None
+
+    def build(start: int, end: int, depth: int) -> tuple[bytes, list[tuple[int, bytes]] | None]:
+        if start == end:
+            return bytes(32), None
+        if start + 1 == end:
+            leaf = _hash(b"git-leaf/1\0" + values[start], digest)
+            return leaf, ([] if values[start] == target else None)
+        split = _split_depth(values[start], values[end - 1], depth)
+        lo, hi = start + 1, end
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if _key_bit(values[mid], split):
+                hi = mid
+            else:
+                lo = mid + 1
+        left_root, left_path = build(start, lo, split + 1)
+        right_root, right_path = build(lo, end, split + 1)
+        node_root = _hash(b"git-node/1\0" + left_root + right_root, digest)
+        if left_path is not None:
+            left_path.append((0, right_root))
+            return node_root, left_path
+        if right_path is not None:
+            right_path.append((1, left_root))
+            return node_root, right_path
+        return node_root, None
+
+    _, path = build(0, len(values), 0)
+    return path
+
+
+def verify_proof(
+    key: bytes,
+    proof: Iterable[tuple[int, bytes]],
+    expected_root: bytes,
+    digest: Hash = b3,
+) -> bool:
+    """Verify a bottom-up `(side, sibling_root)` inclusion proof against `expected_root`."""
+    if not isinstance(key, bytes) or len(key) != 32:
+        return False
+    if not isinstance(expected_root, bytes) or len(expected_root) != 32:
+        return False
+    steps = list(proof)
+    if len(steps) > 256:
+        return False
+    current = _hash(b"git-leaf/1\0" + key, digest)
+    for side, sibling in steps:
+        if side not in (0, 1) or isinstance(side, bool) or not isinstance(sibling, bytes) or len(sibling) != 32:
+            return False
+        left, right = (current, sibling) if side == 0 else (sibling, current)
+        current = _hash(b"git-node/1\0" + left + right, digest)
+    return current == expected_root
 
 
 def root(graph: Graph, digest: Hash = b3) -> bytes:
@@ -205,8 +296,8 @@ def root(graph: Graph, digest: Hash = b3) -> bytes:
 
 
 def step(previous: Graph, delta: Graph, digest: Hash = b3) -> bytes:
-    next_graph = join_validated(previous, delta, digest)
     validate(previous, digest)
+    next_graph = join_validated(previous, delta, digest)
     maximum = max((vertex.rank for vertex in next_graph.vertices), default=0)
     return (
         b"git1"

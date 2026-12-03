@@ -48,7 +48,7 @@ def fields(line, tag):
 
 def num(f, key, lo, hi):
     v = f.get(key, "")
-    if not v.isdigit() or (len(v) > 1 and v[0] == "0") or not lo <= int(v) <= hi:
+    if not v.isascii() or not v.isdigit() or (len(v) > 1 and v[0] == "0") or not lo <= int(v) <= hi:
         raise web.Refusal("bad_loop", f"{key}={v!r} is not {lo}-{hi}")
     return int(v)
 
@@ -59,6 +59,8 @@ def num(f, key, lo, hi):
 def cells(blob, size):
     """The web's render as size x size block-mean luminance levels, 0-255."""
     img = web.exact_decode(blob).astype(np.int64)
+    if img.ndim != 3:
+        raise web.Refusal("bad_loop", f"loop views require a 2D image, got shape {img.shape}")
     rows, cols = img.shape[:2]
     if not 1 <= size <= min(rows, cols, 64):
         raise web.Refusal("bad_loop", f"size {size}")

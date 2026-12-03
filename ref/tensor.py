@@ -93,7 +93,13 @@ def unpack(blob, kind=None):
             raise bad(f"record {n!r}: DataType {code}, rank {rank}")
         shape = struct.unpack(f"<{rank}I", take(4 * rank))
         dt = np.dtype(DTYPES[code])
-        raw = take(int(np.prod(shape, dtype=np.int64)) * dt.itemsize)
+        n_elems = 1
+        for dim in shape:
+            n_elems *= dim
+        nbytes = n_elems * dt.itemsize
+        if nbytes > len(blob) - pos:
+            raise Refusal("truncated")
+        raw = take(nbytes)
         if code == 10 and raw.strip(b"\0\1"):
             raise bad(f"{n}: bool not 0 or 1")
         a = np.frombuffer(raw, dt).reshape(shape)

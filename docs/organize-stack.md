@@ -79,7 +79,7 @@ flowchart LR
     O -->|unpool| S
     W -->|deep1| D[deep net]
     W -->|surface1| U["DAH surface / O(x)"]
-    D -.->|trace1| R["Type 2 trace"]
+    D -.->|trace1| T["Type 2 trace"]
     S -.->|view| L[loop1]
     S -->|tess1| P[.tess plan]
     P -->|assemble| S
