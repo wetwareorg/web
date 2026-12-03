@@ -13,6 +13,7 @@ import dna  # noqa: E402
 
 PINS = json.loads(Path(ROOT, "web.json").read_text())
 BASES = re.compile(r"[ACGT]{12,}")
+OWNERSHIP_TERMS = re.compile(r"ERC-721|ERC721|ownerOf|Token-2022|x402|PAYMENT-|payTo|payer")
 
 
 def tracked():
@@ -34,6 +35,19 @@ def hexes(node):
 
 
 class Stack(unittest.TestCase):
+    def test_docs_have_no_ownership_terms(self):
+        paths = [
+            *Path(ROOT, "docs").rglob("*.md"),
+            *Path(ROOT, "systems").rglob("*.md"),
+            *Path(ROOT, "ooc").rglob("*.og"),
+            Path(ROOT, "README.md"),
+            Path(ROOT, "dna.md"),
+        ]
+        for path in sorted(paths):
+            if path.is_file():
+                with self.subTest(path=path.relative_to(ROOT)):
+                    self.assertIsNone(OWNERSHIP_TERMS.search(path.read_text(encoding="utf-8")))
+
     def test_s1_every_sequence_is_the_primitive(self):
         for entry in PINS["dna"]:
             seq = dna.read_fasta(Path(ROOT, entry["path"]))

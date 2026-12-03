@@ -1,6 +1,6 @@
 # web
 
-**Images stored as tiny neural networks, so deep nets can read them, be built from them, and blockchains can hold them.**
+**Images stored as tiny neural networks, so deep nets can read them and be built from them.**
 
 > web is academic research material. A web is a lossy approximation of its source, not a copy, a proof of authorship or a licence to it. (Full text: [`DISCLAIMER`](DISCLAIMER).)
 
@@ -13,7 +13,7 @@ This works because of the **universal approximation theorem**: a network of this
 Why store media this way:
 
 - **Deep nets can read it directly.** A web is a fixed list of 4,547 numbers, so another network can take it as input with no image decoder in between.
-- **Chains can hold it.** The sample web is 9,110 bytes. Its SHA-256 hash (its **root**) is a 32-byte commitment that can go on chain, and the bytes themselves fit in a transaction's calldata for about 146,000 gas.
+- **Content-addressed.** The sample web is 9,110 bytes. Its SHA-256 hash (its **root**) identifies the exact bytes and lets readers check a fetched copy.
 - **It never changes.** A committed web is never rewritten. A better fit is a new web with a new root.
 
 ## Try it
@@ -58,10 +58,11 @@ Across the wetware stack, DNA means one thing: a single sequence over `ACGT`, na
 | chain of thought (`loop1`) | web | loop head |
 | build plan (`.tess`) | [tesseract](https://github.com/wetwareorg/tesseract) | plan root |
 | any object above, as tensors (`.tmap`) | web ([`tensor.md`](tensor.md)) | tensor root |
-| web3 coin (chromosome token) | [bases](https://github.com/wetwareorg/bases) | chain root (salted) and length |
-| wiki commit (`dna:` page) | [helix](https://github.com/wetwareorg/helix) | locus root |
+| git/1 receipt | [catalog](https://github.com/wetwareorg/catalog/blob/main/systems/git-1.md) | BLAKE3 graph root |
+| bit/1 edge stamp | [catalog](https://github.com/wetwareorg/catalog/blob/main/systems/bit-1.md) | Hashcash over a fresh challenge |
+| sequence-root consumers | [bases](https://github.com/wetwareorg/bases), [med3](https://github.com/wetwareorg/med3), [helix](https://github.com/wetwareorg/helix) | `sha256(ascii(seq))`, content identity only |
 
-Only sequence files hold bases. A token, a page and a loop hold roots and counts, so a chromosome can be held, printed and cited by agents that never see its sequence. `tests/test_stack.py` checks this repository against those rules.
+Only sequence files hold bases. A receipt, a page and a loop hold roots and counts; a sequence root identifies content and grants no rights over it.
 
 The universal middle layer is the tensor: every object in the table maps to exactly one set of named TensorFlow tensors ([`tensor.md`](tensor.md), contract §14, [`ref/tensor.py`](ref/tensor.py)). The web, the sequence and the pool maps invert exactly; the loop and the deep maps are views.
 
@@ -89,7 +90,7 @@ The `pool1` layer (contract §10) splits that sequence into 2,002 oligos of 117 
 
 ## Thinking in pictures: `loop1`
 
-A `loop1` file (contract §12, [`ref/loop.py`](ref/loop.py)) is a chain of thought about a sequence in which every step is a text picture an agent can read, not prose. It **thinks** by viewing the data (the web's image as a 16 × 16 character grid), states a **hypothesis** as the picture it expects to see or the refusal it expects, **acts** with one replayable experiment on the oligo pool, and **observes** the web read back from it, as the same grid and a diff grid. The verdict is computed, and the frames are hash-chained, so the 32-byte head names the whole loop and can be a `Bases` print receipt.
+A `loop1` file (contract §12, [`ref/loop.py`](ref/loop.py)) is a chain of thought about a sequence in which every step is a text picture an agent can read, not prose. It **thinks** by viewing the data (the web's image as a 16 × 16 character grid), states a **hypothesis** as the picture it expects to see or the refusal it expects, **acts** with one replayable experiment on the oligo pool, and **observes** the web read back from it, as the same grid and a diff grid. The verdict is computed, and the frames are hash-chained, so the 32-byte head names the whole loop.
 
 The sample loop ([`samples/astronaut-64.loop.txt`](samples/astronaut-64.loop.txt)) found a real limit of `pool1`: 0.1% substitutions already cause a `tie` where only two oligos cover a base, while 2% oligo loss alone is survivable.
 
@@ -107,7 +108,7 @@ python ref/dna.py unpool pool.fa seq.fa                       # back to the sequ
 
 A deep net is built by induction (contract §16, [`ref/deep.py`](ref/deep.py)). One web is a deep net of one stage. A deep net of n + 1 stages feeds the colour levels of the first n stages into one more web, which reads them as positions on its own grid of 256 levels per channel. Every stage is an ordinary web, so composing needs only the normal decoder.
 
-The interfaces are bound in a hash chain. Each stage contributes its web root and the root of the levels it wrote, and the chain ends in a 32-byte head that fits on chain. Each link is the kind of claim a [ZKML](https://ddkang.github.io/papers/2024/zkml-eurosys.pdf) proof certifies (this committed model turned this input into this output). Here, replaying the composition is what checks it.
+The interfaces are bound in a hash chain. Each stage contributes its web root and the root of the levels it wrote; replaying the composition checks every link.
 
 The sample ([`samples/astronaut-64.luma.deep`](samples/astronaut-64.luma.deep)) composes the astronaut web with a 34-byte, hand-set stage ([`samples/luma.web`](samples/luma.web)) that turns RGB into luma. The two-stage net renders the astronaut in grey at 32.47 dB against the luma of the source.
 
@@ -130,7 +131,7 @@ python ref/compose.py verify samples/luma.kline --stages samples/luma.web \
 
 ## Interaction surfaces: `surface1`
 
-A `surface1` ledger (contract §18, [`ref/surface.py`](ref/surface.py)) promotes shallow UAT webs into arbitrary `(state, action) -> next_state` interaction surfaces on WET-162's `join-semilattice::DAH` (`%og-dah/1`). An untrusted Gödel-machine **Generator** proposes `rewrite` (LoRA merge), `compose` (`deep1`/`kline1`), and `interact` (Q30 `exact_forward`) transitions with private `O_top` witnesses; a deterministic von Neumann **Critic** replays each witness, enforces D1–D4 acyclicity and strict utility gain, joins admitted deltas via `⊔`, and emits the 112-byte Observer World commitment `O(x)` accepted by `wetwareorg/helix/critic/guest` and `wetwareorg/bases/src/Bases.sol::anchorDah`.
+A `surface1` ledger (contract §18, [`ref/surface.py`](ref/surface.py)) keeps the legacy `%og-dah/1` reader unchanged and adds versioned `git/1` receipts with `bit/1` edge stamps. The Generator proposes graph deltas; the Critic checks a fresh challenge and stamp before replay and joining. See the [catalog git/1](https://github.com/wetwareorg/catalog/blob/main/systems/git-1.md) and [bit/1](https://github.com/wetwareorg/catalog/blob/main/systems/bit-1.md) specifications.
 
 ```sh
 python ref/surface.py check samples/astronaut-64.surface.txt
@@ -166,12 +167,12 @@ python ref/trace.py head samples/astronaut-64.luma-curve.trace
 | [`docs/vary-cybernetics.md`](docs/vary-cybernetics.md) | Design notes on linking webs to deep nets and to living neurons (hypotheses only). |
 | [`skills/encode-media.md`](skills/encode-media.md) | Fitting a web to an image. |
 | [`skills/decode-web.md`](skills/decode-web.md) | Rebuilding an image and checking a web. |
-| [`systems/commit-web.md`](systems/commit-web.md) | Putting a web on chain and reading it back. |
+| [`systems/commit-web.md`](systems/commit-web.md) | Content-addressed web and surface receipts. |
 | [`ref/web.py`](ref/web.py) | The reference encoder and decoder (Python + numpy). |
 | [`ref/dna.py`](ref/dna.py) | The `dna1` cipher and `pool1` oligos: web ↔ synthetic DNA. |
 | [`ref/deep.py`](ref/deep.py) | The `deep1` composition: shallow webs into a deep net, interfaces hash-chained. |
 | [`ref/compose.py`](ref/compose.py) | The `kline1` K-lines: compositions recalled once they worked twice, deep nets grown by induction. |
-| [`ref/surface.py`](ref/surface.py) | The `surface1` UAT interaction surfaces: `%og-dah/1` join-semilattice DAH, Generator vs Critic loop, 112-byte `O(x)`. |
+| [`ref/surface.py`](ref/surface.py) | Legacy `%og-dah/1` reader and versioned `git/1` receipts with `bit/1` stamps. |
 | [`ref/trace.py`](ref/trace.py) | The `trace1` reasoning traces: shallow webs as committed Type 1 steps, deep nets as Type 2 traces committed only by a recalled K-line. |
 | [`ref/loop.py`](ref/loop.py) | The `loop1` pseudovisual chain of thought: think, hypothesize, act, observe. |
 | [`web.json`](web.json) | Pins for the sample: source hash, web root, size and PSNR, and its DNA sequence. |
@@ -180,7 +181,7 @@ python ref/trace.py head samples/astronaut-64.luma-curve.trace
 ## Current status
 
 - Images only. The format reserves room for audio and video, but nothing checks them yet.
-- No chain contract yet (`web.json` `chain` is `null`), so no web can be committed.
+- `web.json` pins content roots and replayable receipts; no external state is required.
 - At 64 × 64 a web is smaller than raw pixels (12,288 bytes) and the PNG (11,034 bytes), but not by much. The point is the form, not compression.
 
 ## Licence

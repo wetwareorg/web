@@ -2,7 +2,7 @@
 
 `type: resource.map` · `spec: agent.map` · non-normative; `docs/follow-agent-contract.md` §13 governs on any conflict.
 
-The wetware repositories are layers over a single primitive: a DNA sequence, one ASCII string over `ACGT` ([`dna.md`](../dna.md)). Media becomes a web, a web becomes a sequence, a sequence becomes oligos, pictures and build plans, and a root of that sequence becomes a token and a wiki page. This file maps the layers and names the one value each boundary carries, so an agent can cross a repository boundary without re-deriving anything.
+The wetware repositories are layers over a single primitive: a DNA sequence, one ASCII string over `ACGT` ([`dna.md`](../dna.md)). Media becomes a web, a web becomes a sequence, and sequence roots flow into oligos, pictures, build plans, content-addressed receipts and wiki pages. This file maps the layers and names the one value each boundary carries.
 
 ## Specification
 
@@ -38,8 +38,9 @@ wetwareorg
               .dna   sequence  ◀─────────┘      │          (the primitive; this repository defines it)
                      oligos  arr<oligo>         │          pool1 §10
                      loop                       │          loop1 §12
-  bases       token  chromosome, ERC-721  ◀─────┘          (chain root + length, the web3 coin)
-  helix       page   dna:<token id>                        (the wiki commit; reads the token, never the sequence)
+  catalog     git/1  receipt                              (content-addressed graph root)
+              bit/1  edge stamp                            (work over a fresh challenge)
+  helix       page   dna:<sequence root>                   (indexes the same content identity)
 ```
 
 | Layer | Repository | Object | Value that crosses the boundary | Tensor map (§14) |
@@ -54,8 +55,9 @@ wetwareorg
 | reasoning trace | `web` | `trace1` record, Type 1 steps (stages) and a Type 2 trace over them | **step ids** and the **trace head**, the chain over the target and step ids, withheld unless a K-line is recalled (§19) | `trace`, view |
 | loop | `web` | `loop1` pseudovisual chain of thought | **head**, the frame hash chain (§12) | `loop`, view |
 | build plan | `tesseract` | `.tess`, a tree of parts for one target | **plan root** `sha256` of the canonical plan bytes; its target is a sequence root | `plan` (tesseract) |
-| chromosome token | `bases` | one ERC-721, 1 base … n bases | **chain root** `sha256(salt \|\| ascii(seq))` and the length in bases; print `receipt` is a loop head | `token` (bases) |
-| wiki commit | `helix` | page `dna:<token id>`, claims about the chromosome | **locus root**, the fold over the page's claims | `page` (helix) |
+| git/1 receipt | `catalog` | a Merkle-CRDT graph | **git/1 root**, the content-addressed graph head | `git/1` |
+| bit/1 edge stamp | `catalog` | Hashcash over a graph delta | **bit/1 stamp**, outside the graph root | `bit/1` |
+| wiki page | `helix` | page `dna:<sequence root>`, claims about content | **locus root**, the fold over the page's claims | `page` (helix) |
 
 Reading the column: each row's object is named by exactly one value, and that value is what a neighbouring repository stores, pins or commits. A layer that needs a neighbour's object fetches it by that value and checks it; it never recomputes it a second way and never renames it.
 
@@ -75,23 +77,23 @@ flowchart LR
     W -->|deep1| D[deep net]
     W -->|surface1| U["DAH surface / O(x)"]
     D -.->|trace1| R["Type 2 trace"]
-    U -->|anchorDah| T
     S -.->|view| L[loop1]
     S -->|tess1| P[.tess plan]
     P -->|assemble| S
-    S -->|salted root| T[bases token]
-    L -->|head = receipt| T
-    T -->|token id| H["helix dna: page"]
+    S -->|sequence root| R[git/1 receipt]
+    R -->|bit/1 stamp| B[edge work]
+    S -->|sequence root| H["helix dna: page"]
 ```
 
-Solid edges carry bases or a commitment to them; dotted edges are views. Up the stack (token, page) only roots travel, so a chromosome can be held, printed and cited by agents that never see its sequence.
+Solid edges carry bases or content roots; dotted edges are views. Across repository boundaries, consumers verify the root and never infer authority from it.
 
 ## Neighbours
 
 | Repository | What this repository may rely on | How it is held |
 |---|---|---|
-| [`wetwareorg/bases`](https://github.com/wetwareorg/bases) | the token model: commit-reveal mint, `polymerize` print chain, `tokenURI` to helix | cited; `web.json` `chain` is `null`, so nothing is committed |
-| [`wetwareorg/helix`](https://github.com/wetwareorg/helix) | `dna:` pages, the `printed` predicate | cited; helix pins web, not the other way round |
+| [`wetwareorg/bases`](https://github.com/wetwareorg/bases) | sequence content roots | cited; it consumes the root without changing its meaning |
+| [`wetwareorg/med3`](https://github.com/wetwareorg/med3) | sequence content roots | cited; the root remains a content identifier |
+| [`wetwareorg/helix`](https://github.com/wetwareorg/helix) | `dna:` pages keyed by sequence root | cited; helix consumes the root |
 | [`wetwareorg/tesseract`](https://github.com/wetwareorg/tesseract) | compiling a sequence into synthesizable parts | cited; tesseract pins web by commit |
 
 A neighbour is pinned and cited, never vendored (`docs/pin-sources.md`). web is the lowest layer that holds a sequence, so it depends on no neighbour at run time: the rows above are what the other layers rely on here.
@@ -99,7 +101,7 @@ A neighbour is pinned and cited, never vendored (`docs/pin-sources.md`). web is 
 ## Falsification
 
 - Two files in the stack hash one sequence two different ways.
-- A token, a page or a loop is found holding bases.
+- A receipt, a page or a loop is found holding bases.
 - A value named as one root is accepted where another root is required.
 - `python ref/dna.py decipher samples/astronaut-64.fa out.web` does not reproduce `samples/astronaut-64.web`.
 

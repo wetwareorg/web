@@ -1,8 +1,8 @@
-# `commit-web` — put a web on chain and read it back
+# `commit-web` — content-addressed web receipts
 
-`type: resource.system` · `spec: agent.system` · subordinate to `docs/follow-agent-contract.md`, which governs on any conflict.
+`type: resource.system` · `spec: agent.system` · subordinate to `docs/follow-agent-contract.md`.
 
-A web is small enough to live on chain in full, and its root is a 32-byte commitment. This file fixes what is written and how a reader trusts it. No contract is deployed yet: `web.json` `chain` is `null`, so nothing can be committed.
+This system identifies web bytes and surface transitions by their content roots. A web root is SHA-256 of its exact bytes; a `git/1` receipt commits a graph of versioned transitions; `bit/1` stamps work over a delta without changing the graph core.
 
 ## Specification
 
@@ -10,11 +10,11 @@ A web is small enough to live on chain in full, and its root is a 32-byte commit
 {
   "id": "systems/commit-web.md",
   "type": "resource.system",
-  "role": "commit a web root on chain and read the web back by root",
+  "role": "verify content-addressed web bytes and surface receipts",
   "reads": ["*.web", "web.json"],
-  "writes": ["chain (once a contract is pinned)"],
-  "must": ["commit the root, not a render", "check the root on every read", "never rewrite a committed root", "commit a deep net by its head, its stages by their roots"],
-  "check": ["W3", "W6", "C4"]
+  "writes": ["local git/1 receipts"],
+  "must": ["check each root against its bytes", "replay every transition", "check bit/1 stamps before graph verification"],
+  "check": ["W3", "W6", "I1-I6"]
 }
 ```
 
@@ -24,49 +24,34 @@ A web is small enough to live on chain in full, and its root is a 32-byte commit
 - ← [../docs/follow-agent-contract.md](../docs/follow-agent-contract.md)
 - ← [../docs/organize-stack.md](../docs/organize-stack.md)
 
-## Indications
-
-- A generated image should be held as an on-chain asset whose content anyone can re-render.
-
-## Contraindications
-
-- Never commit before `check` passes against the pinned source.
-- Never sign a chain transaction while `web.json` `chain` is `null`.
-
 ## Algorithm
 
 ```text { type: notebook.cell }
-commit(web):
-  R := sha256(web)
-  write R as bytes32, and the web bytes in the same transaction's calldata
-  (or in a content-addressed store keyed by R, with only R on chain)
-  emit (R, len(web), H, grid, d) so readers can size and route without parsing
+web_root(web) := sha256(web)
+receipt(G) := git/1 root of the canonical Merkle-CRDT graph
+step(G, Δ) := the canonical 108-byte git/1 commitment
+stamp(Δ, challenge) := bit/1(scope, git/1 root(Δ), fresh_random_32_bytes, work)
 
-read(R):
-  b := calldata or store bytes for R
-  if sha256(b) != R: fail(root_mismatch)
-  return decode(b)
+read(root):
+  bytes := fetch content by root
+  if sha256(bytes) != root: fail(root_mismatch)
+  return bytes
+
+admit(G, Δ, stamp):
+  check fresh challenge and bit/1 work before replay
+  validate each (vid, rank) reference and graph invariant
+  return G ⊔ Δ
 ```
 
-- Mint should follow the commit-reveal pattern of `wetwareorg/bases`, so that a root seen in the mempool cannot be front-run: commit `sha256(R || secret)`, wait, then reveal `R` and the bytes.
-- The root is fixed once committed (contract §1, W6). Transfers change who holds a web, never its bytes.
-
-## Composition
-
-A deep net (contract §16) is committed as its 32-byte head. Each stage web is committed by its own root, as above, and the head binds those roots to the interface roots in order. A reader fetches every stage by root, checks each one, and replays the record: `ref/deep.py verify` refuses `root_mismatch` for a wrong stage and `mismatch` for an interface that does not replay. A proof of each stage would let a reader check an interface without the weights (ZKML, `docs/pin-sources.md` §Composition).
-
-## Interaction surfaces (`surface1`)
-
-An interaction surface (contract §18) commits transitions over a `join-semilattice::DAH` (`%og-dah/1`) through the 112-byte Observer World public projection `O(x) = (version=2, observer_tag, prev_root, delta_root, next_root, max_rank)`. Private `O_top` witnesses (`surface.guest_witness`) stay local to the SP1 RV32IM Critic (`wetwareorg/helix/critic/guest`); only `O(x)` and its BN254 Groth16 proof are submitted to `wetwareorg/bases/src/Bases.sol::anchorDah(programVKey, publicValues, proofBytes)` once a contract address is pinned (`web.json` `chain` remains `null`).
-
-## Cost
-
-Calldata costs 16 gas per non-zero byte and 4 per zero byte (EIP-2028). The sample web has 9,092 non-zero and 18 zero bytes, so its calldata costs 145,544 gas on top of the 21,000-gas transaction base. Storing the bytes in contract storage instead would cost far more; storage should hold only `R`.
+- The canonical graph and stamp bytes and refusal codes are defined by [`catalog/systems/git-1.md`](https://github.com/wetwareorg/catalog/blob/main/systems/git-1.md) and [`catalog/systems/bit-1.md`](https://github.com/wetwareorg/catalog/blob/main/systems/bit-1.md).
+- Web-specific port replay uses receiver-pinned `.web` bytes as defined by [`catalog/systems/port-1.md`](https://github.com/wetwareorg/catalog/blob/main/systems/port-1.md) and contract §20.
+- The legacy `%og-dah/1` surface format remains unchanged; new surface receipts use the versioned `git/1` mode.
 
 ## Falsification
 
-- A reader returns a render for bytes whose sha256 is not the requested root.
-- The same root is committed twice with different bytes.
+- A fetched web's bytes do not hash to the requested root.
+- A graph delta fails a catalog invariant or its step does not replay.
+- A stamp is malformed, weak, mismatched, or uses a stale challenge.
 
 ## Licence
 

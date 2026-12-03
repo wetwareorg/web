@@ -1,15 +1,9 @@
-"""Reference `surface1`: UAT interaction surfaces on `join-semilattice::DAH` (`%og-dah/1`), with a Gödel-machine
-Generator vs deterministic von Neumann Critic loop (contract §18; WET-139 / WET-162).
+"""Reference `surface1`: legacy `%og-dah/1` bytes and versioned content-addressed `git/1` receipts (contract §18).
 
 Needs only Python 3.10+, numpy and sibling `ref/` modules (`web`, `deep`, `compose`, `tune`, `tensor`).
-Promotes the ledger of shallow UAT networks (`.web`) into an arbitrary interaction surface:
-- State is a `join-semilattice::DAH` (`%og-dah/1`, byte-identical to `wetwareorg/catalog/systems/dah-2.md` and
-  `wetwareorg/helix/critic/core`): content-addressed vertices and directed hyperedges with strict rank monotonicity
-  so concurrent transitions merge via associative, commutative, idempotent join (`⊔`) without cycles.
-- Arbitrary interactions evaluate shallow UAT networks over `(state, action)` inputs in Q30 integers (`exact_forward`).
-- The untrusted Gödel-machine `Generator` proposes transitions (`compose`, `interact`, `rewrite`) with private `O_top`
-  witnesses; the deterministic von Neumann `Critic` replays the witness, enforces DAH invariants and utility gain,
-  and emits only the 112-byte Observer World commitment `O(x)` ready for `helix/critic/guest` and `Bases.anchorDah`.
+The `%og-dah/1` codec remains unchanged. New `git/1` graph deltas use `bit/1` challenge stamps outside the graph core;
+catalog defines their canonical bytes and refusal codes. Arbitrary interactions still evaluate shallow UAT networks in
+Q30 integers through `exact_forward`.
 """
 
 from __future__ import annotations
@@ -225,7 +219,7 @@ class Dah:
 
 
 def ox(observer_tag: int, prev: Dah, delta: Dah) -> bytes:
-    """112-byte Observer World public commitment `O(x)` matching `catalog/systems/dah-2.md` and `Bases.anchorDah`."""
+    """112-byte Observer World public commitment `O(x)` matching catalog's legacy dah-2 specification."""
     if not isinstance(observer_tag, int) or isinstance(observer_tag, bool) or not 0 <= observer_tag < (1 << 32):
         raise Refusal("bad_surface", f"bad observer_tag: {observer_tag!r}")
     nxt = prev.join(delta)

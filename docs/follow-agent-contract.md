@@ -35,7 +35,7 @@ A **web** is one piece of static media stored as the weights of a shallow neural
 format = "web.md"              # the .web file format: extension, media type, magic
 primitive = "dna.md"           # the .dna sequence form: the stack primitive, §13
 store = "*.web"                # canonical bytes, §2
-pins = "web.json"              # sample roots, fidelity and chain
+pins = "web.json"              # sample roots and fidelity
 index = "ooc/web.og"           # ObjectGraph traversal index
 ref = "ref/web.py"             # reference decoder (normative) and encoder (one valid fit)
 dna = "ref/dna.py"             # dna1 cipher §9, pool1 oligos §10; both directions normative
@@ -51,14 +51,14 @@ compose = "ref/compose.py"      # kline1 §17: composition functions recalled as
 
 ## Indications
 
-- Media produced by a generative model needs a compact, fixed-shape, hashable form that can be committed on chain.
+- Media produced by a generative model needs a compact, fixed-shape, hashable form that can be content-addressed.
 - A deep network needs to take media as input in weight space, without a pixel decoder in between (`docs/pin-sources.md` §Weight space).
 - An agent needs to check that a stored web still reproduces its source to a stated fidelity.
 
 ## Contraindications
 
 - Not lossless. A web approximates its source; only its own bytes are exact.
-- Not a proof of authorship, provenance or licence. A root proves only which bytes were committed.
+- Not an assertion of rights. A root identifies bytes; it does not establish who created them or what rights apply.
 - Not video, audio or 3D yet. The format reserves ranks 1 and 3 (§2), but this prototype pins and checks only images (rank 2).
 - Not a compressor that beats PNG at small sizes. The 64 × 64 sample web is 9,110 bytes; its PNG is 11,034 bytes and its raw pixels are 12,288 bytes.
 
@@ -72,7 +72,6 @@ compose = "ref/compose.py"      # kline1 §17: composition functions recalled as
 | **render** | `decode(web)` (§3), a media array | yes, up to §3 note |
 | **sequence** | one non-empty ASCII string over `ACGT`, the stack primitive (`dna.md`, §9, §13) | yes |
 | **sequence root** | `sha256(ascii(seq))` | yes |
-| **chain root** | `sha256(salt \|\| ascii(seq))` with a 32-byte salt: Bases `root`, helix `sequence-root` | yes, with the salt |
 | **deep net** | an ordered list of webs, each stage reading the levels of the one before (§16) | yes |
 | **K-line** | a composition function: an ordered list of stage webs that extends any deep net whose last interface it reads, with the uses it was activated on (§17) | yes |
 | **utility** | PSNR (§6) to two decimals of a deep net's last interface against a target of the same shape (§17) | a measurement |
@@ -83,7 +82,7 @@ compose = "ref/compose.py"      # kline1 §17: composition functions recalled as
 ```text { type: notebook.cell }
 media --encode--> web --decode--> render
                   |
-                  +--sha256--> root --commit--> chain
+                  +--sha256--> root --pin--> receipt
 ```
 
 - `encode` is many-to-one in reverse: many webs fit one media, and nothing requires two encoders, or two runs of one encoder, to produce the same bytes.
@@ -146,7 +145,7 @@ exact_decode(web):
 
 ## §4 Root
 
-`root = sha256(web)`. The root names the bytes, so it is the only identifier: a web is cited as `web1:<root>`. The root of a render, or of the source media, is not a web root and never stands in for one. On-chain use is in `systems/commit-web.md`.
+`root = sha256(web)`. The root names the bytes, so it is the only identifier: a web is cited as `web1:<root>`. The root of a render, or of the source media, is not a web root and never stands in for one. Content-addressed receipts are described in `systems/commit-web.md`.
 
 ## §5 Refusal codes
 
@@ -169,7 +168,7 @@ Agents match on codes, never on message text.
 | `bad_base` | a dna1 sequence holds a letter other than `A`, `C`, `G`, `T`, or its FASTA file is not exactly one record (§9) |
 | `homopolymer` | a dna1 sequence repeats a base, or starts with `A` (§9) |
 | `bad_word` | an 11-nt dna1 word encodes a value over 65,535 (§9) |
-| `bad_salt` | a Bases salt is not hex or is not exactly 32 bytes (§9) |
+| `bad_salt` | an optional `dna stats --salt` value is not 32-byte hex; it is not the sequence root (§9) |
 | `bad_file` | a pool1 file id is not 0–8 (§10) |
 | `gap` | no valid pool1 read covers some base (§10) |
 | `tie` | the valid pool1 reads covering a base disagree with no majority (§10) |
@@ -239,7 +238,7 @@ decipher(seq) = the inverse, then unpack; any other input is refused (§5)
 
 - **Shape.** A web of `n` bytes is `11 n / 2` nt. The 9,110-byte sample is 50,105 nt. This is a storage form, not compression: it is 1.375 bits per base, against a maximum of 2.
 - **Constraints.** No base is ever repeated (longest run 1), after Goldman et al. 2013. The keystream makes the sequence look random, so GC content is near 50% (sample: 0.5009) and long repeats are unlikely. The keystream is public and fixed. It is not encryption and hides nothing.
-- **Root.** The sequence root is `sha256(ascii(seq))`. With a 32-byte salt, `sha256(salt || ascii(seq))` and the length in nt are what a `Bases` chromosome token commits (`wetwareorg/bases`). The sequence root never stands in for the web root (§4).
+- **Root.** The sequence root is `sha256(ascii(seq))`. It identifies sequence content only and never stands in for the web root (§4).
 - **Autoencoder reading.** Fitting is the encoder, the web weights are the latent code, dna1 is the channel code, and decipher plus §3 decode is the decoder.
 - **One strand.** A dna1 sequence has no index and no error correction. A substitution changes about one 16-bit word, or is refused if it makes a repeat. An insertion or deletion shifts every later word and is almost always refused. §10 splits it into oligos that can be synthesized and survive loss and substitutions.
 
@@ -317,7 +316,7 @@ head    := "%head " h_n, h_0 = sha256("loop1"), h_(j+1) = sha256(h_j raw || bloc
 - **Margins.** `ref/loop.py verify` also prints, for each act, how near its unpool came to refusing: `cover_min` (fewest oligos over a base), `lead_min` (smallest winner-minus-rest vote count; 0 is a tie), `near` (bases won by one vote) and `tied`. Margins are replayed from the act, so they are never written into a frame or the head.
 - **Diff.** `%diff size=<n> changed=<cells>/<n²>` and a `%key` line, then the view1 frame with one character per cell: `=` same level, `+` brighter, `-` darker in the read-back web than in the data's.
 - **No prose.** Every line is a fixed-grammar header or a picture an agent addresses by grid cell. A loop says only what its data and its experiments regenerate.
-- **Head.** The head names the whole loop and is 32 bytes, so it fits a `bytes32`. A `Bases` print `receipt` is the head of the print's read-back loop (`wetwareorg/bases`): its last hypothesis is `expect=intact`, its act is `op=reads` on the print's sequencing reads, and anyone holding the loop, the sequence and the reads can replay it.
+- **Head.** The head names the whole loop and is 32 bytes. A receipt for a read-back loop binds the sequence, experiment, and observed result so the replay can be checked.
 - **Sample.** `samples/astronaut-64.loop.txt`, from `samples/astronaut-64.loop.json`, refutes "pool1 survives 2% oligo loss and 0.1% substitutions" (`tie`: bases covered by only two oligos cannot outvote one error), supports the revised "loss alone is survivable", and supports "losing oligo 0 is a gap" (the first 25 bases are in one oligo).
 
 | Id | Predicate |
@@ -336,27 +335,28 @@ web --deep1--> deep net                                             # stages com
 media --encode--> web --dna1--> sequence --pool1--> arr<oligo>      # bases, two-way
                                    |--loop1-------> loop            # a view, one-way
                                    |--tess1------->  plan            # wetwareorg/tesseract
-                                   +--salted root-> token            # wetwareorg/bases --> helix page
+                                   +--git/1-------> receipt           # content-addressed graph
+                                                    |--bit/1-------> edge stamp
 ```
 
 | Object | Named by | Computed |
 |---|---|---|
 | web | web root | `sha256(web bytes)` (§4) |
 | sequence | sequence root | `sha256(ascii(seq))` (§9) |
-| sequence on chain | chain root | `sha256(salt \|\| ascii(seq))` (§9); Bases `root`, helix `sequence-root` |
 | oligo pool | pool digest | `sha256` of the pool file, over the sequence root it rebuilds (§10) |
 | loop | head | the frame hash chain (§12) |
 | deep net | deep head | the stage hash chain over web roots and interface roots (§16) |
 | K-line | K-line head | the hash chain over its stage web roots only (§17) |
 | plan | plan root | `sha256` of the canonical `.tess` bytes (`wetwareorg/tesseract`) |
-| token | token id | the chain root and length it was minted with (`wetwareorg/bases`) |
+| git/1 receipt | graph root | BLAKE3 Merkle-CRDT root of vertices and edges ([catalog spec](https://github.com/wetwareorg/catalog/blob/main/systems/git-1.md)) |
+| bit/1 edge stamp | challenge and work | Hashcash stamp over a receipt delta ([catalog spec](https://github.com/wetwareorg/catalog/blob/main/systems/bit-1.md)) |
 | page | locus root | the fold over a page's claims (`wetwareorg/helix`) |
 | tensor map | tensor root | `sha256` of the canonical `.tmap` bytes of any object above (§14) |
 
 - **One primitive.** A `dna1` sequence (§9), a `pool1` oligo (§10) and a target or part of a build plan are sequences under extra constraints, not other formats. A layer may narrow what is valid; it may not widen the alphabet, change the record form, or accept `N`, a gap or lower case.
-- **One root rule.** Nothing in the stack hashes a sequence another way. A salt is 32 bytes and is kept with the sequence, never on chain (§9). The sequence root and the chain root of one sequence differ, and only a holder of the salt can show they name the same sequence; so an off-chain object that names a sequence (a plan target, a loop header) carries the sequence root and reaches a chromosome by token id, never by comparing it with the chain root.
+- **One root rule.** The sequence root is `sha256(ascii(seq))`; it is a content identifier, not a claim of authority over the sequence. Bases, med3, and helix may consume that same root. Other objects keep their own root rules.
 - **No crossed names.** The values in the table above name different objects. A reader given one where another is required refuses (`root_mismatch`), and never tries the other interpretation.
-- **Bases stay in sequence files.** Only a `.dna` record and a pool file hold bases. A token holds a root and a length, a page holds claims, and a view, a diff, a loop and a deep record hold levels, counts and hashes. Nothing above the sequence layer stores a base, so an agent can hold, print and cite a chromosome it cannot read.
+- **Bases stay in sequence files.** Only a `.dna` record and a pool file hold bases. A receipt and a page hold content roots; a view, a diff, a loop and a deep record hold levels, counts and hashes. Nothing above the sequence layer stores a base.
 - **Two-way or a view.** `web ↔ dna1` and `sequence ↔ pool1` reproduce their input exactly. `media → web` is a measured approximation (§6), and a loop or a deep record is regenerated from its data, never read back into it (§1).
 - **Refuse, never guess.** Every conversion returns what the data determines or a §5 code. No layer repairs another layer's object.
 - **One tensor map.** Every object in the table has exactly one §14 tensor map, defined by the repository that owns it. It is the only form in which a layer hands its object to a network, and the map's kind travels with its bytes.
@@ -403,7 +403,8 @@ root    := sha256(tmap), cited tmap1:<root>
 | `state` | `grid uint16 [r]`, `omega0 uint16 []`, `d_out uint8 []`, `step int64 []`, the trainable tensors `float32`, `m_*` and `v_*` `float32` (Adam's moments, one per trainable); the fit's plan: `learning_rate`, `beta1`, `beta2`, `eps`, `weight_decay`, `grad_clip_norm` `float64 []`, `schedule uint8 []` (0 constant, 1 linear), `total int64 []`, `batch int64 []`, `seed uint64 []`; with an adapter also `base uint8 [32]`, `rank uint16 []` and the base's six weights `float16` | exact; resumes a fit (§15) | web |
 | `adapter` | `base uint8 [32]` (the base web root), `<w>_down float16 [rows,k]` and `<w>_up float16 [k,cols]` for each patched `<w>` of `w1`, `w2`, `w3` | exact; merges into a new web (§15) | web |
 | `plan` | the `.tess` tree as tensors | defined by `wetwareorg/tesseract` | tesseract |
-| `token` | a chromosome token's chain state: roots and counts | defined by `wetwareorg/bases` | bases |
+| `git/1` | a content-addressed receipt graph | `wetwareorg/catalog/systems/git-1.md` | catalog |
+| `bit/1` | an edge work stamp | `wetwareorg/catalog/systems/bit-1.md` | catalog |
 | `order` | a print sale's escrow state | defined by `wetwareorg/med3` | med3 |
 | `board` | a forum's message multigraph | defined by `wetwareorg/agora` | agora |
 
@@ -513,7 +514,7 @@ grow(D, t, klines, library):                                          # inductio
 - **Induction.** The base is a deep net (one web is one, §16). The step adds a K-line or a stage only when it raises the objective, the utility of the output deep net, so every deep net `grow` returns is better than its start at every step, and `grow` stops at the first step that would not help. The stages it added are a new K-line, which counts only once it is replicated.
 - **A fitted curve.** On a one-channel interface the stage that best maps levels to the target is the mean target at each level (least squares; levels never taken are interpolated). `fit_curve` fits a rank-1 web (`H = 16`, `omega0 = 30`, 3,000 steps, seed 0) to that table on the 256-level grid, so a fitted stage is an ordinary web. The fit is one valid fit, like `encode`: replay decodes the committed stage, never refits it.
 - **Replication is the recall rule.** A K-line's head names its stages, not its evidence, so the K-line keeps one name as uses accumulate. A use records the utility after every stage, so a stage that did not help shows. `grow` activates only recalled K-lines, the rule `docs/recall-klines.md` applies to the stack's own moves: a composition that worked on one target is a result, one that worked on two is a method.
-- **Citizenship.** A stage is a web, so it has a sequence (§9) and can be a Bases chromosome; a K-line names its stages by web root and reaches a chromosome by token id, never by its chain root (§13, S3). A K-line holds roots and utilities, never a base (S4).
+- **Content identity.** A K-line names stages by web root; the sequence root remains the content identifier for the exact sequence bytes (§13, S3). A K-line holds roots and utilities, never a base (S4).
 - **Refuse, never guess.** A record off the grammar is `bad_kline`, a head that is not the chain over its stage lines is `bad_head`, a stage that does not read the interface before it is `bad_stage`, a web that is not the stage it is named for is `root_mismatch`, and a use that does not replay is `mismatch`.
 - **A view.** A record is regenerated from its stages, inputs and targets and never read back into a web (§13, S5).
 - **Sample.** The task is the BT.601 luma of a source (`compose.luma_target`: `(299 R + 587 G + 114 B) / 1000` in integers, half to even, so the target is the same on every machine), on two pinned sources: the astronaut and a 64 × 64 crop of scikit-image's coffee (`web.json` `webs`). `samples/luma.kline` is the K-line of the hand-set stage `samples/luma.web` (§16): it raises both targets, to 32.47 and 34.93 dB, so it is recalled. `grow` on the astronaut adds that stage, then a fitted curve, `samples/astronaut-64.curve.web` (656 bytes), to 32.55 dB, and stops. `samples/astronaut-64.luma-curve.kline` is those two stages: on the coffee the astronaut's curve lowers 34.93 to 34.42 dB, so that K-line is not recalled. `grow` on the coffee with `luma.kline` recalled takes it as its first step, then fits the coffee's own curve to 35.15 dB.
@@ -528,7 +529,7 @@ grow(D, t, klines, library):                                          # inductio
 
 ## §18 Interaction surfaces `surface1`
 
-`surface1` promotes the ledger of shallow UAT networks (`.web`, `deep1`, `kline1`, `tune`) to an arbitrary **interaction surface** backed by `join-semilattice::DAH` (`%og-dah/1`, `wetwareorg/catalog/systems/dah-2.md`) under the Generator/Critic split (ASSUME RSI; ASSUME P==NP). `ref/surface.py` is the reference; replay is normative.
+`surface1` promotes shallow UAT networks to an interaction surface. The legacy `%og-dah/1` format is unchanged; new receipts use the versioned `git/1` format ([catalog spec](https://github.com/wetwareorg/catalog/blob/main/systems/git-1.md)) and its `bit/1` edge stamps ([catalog spec](https://github.com/wetwareorg/catalog/blob/main/systems/bit-1.md)). `ref/surface.py` is the reference; replay is normative.
 
 ```text { type: notebook.cell }
 vid(id, rank, payload)   = sha256("og-dah-v/1\0" || lp(utf8(id)) || u64_be(rank) || payload)
@@ -540,7 +541,8 @@ interact(S, A, w)        = exact_forward(AXIS[concat(S, A)], w)    # grid(w) = (
 ```
 
 - **Arbitrary UAT interaction.** Any shallow `.web` with `grid = (256,) * (d_S + d_A)` is a universal approximator over `(state, action)` pairs evaluated in Q30 integers (`§3 exact_forward`). When `action` is absent (`d_A = 0`), `interact` reduces to a single `deep1` stage (§16). No deeper file format is introduced.
-- **Generator (`GodelMachine`, `%GPU-RSI`) vs Critic (`VonNeumannCritic`, `%CPU-web3`).** The untrusted Generator proposes a DAH delta `Δ` plus private witness `O_top` for one of three transitions: `rewrite` (`tune.merge` LoRA self-modification), `compose` (`deep1`/`kline1` stage composition), or `interact` (`(state, action) -> next_state`). The deterministic Critic validates D1–D4 (`rank_violation`, `empty_sources`, `empty_targets`, `unknown_vertex`, `unsorted_or_dup`), replays the exact UAT witness, enforces strict utility gain (`no_gain`) on `rewrite` and targeted `compose`, joins `G_next = G ⊔ Δ`, and emits only the 112-byte `O(x)` commitment plus a local `O_top` witness JSON accepted directly by `wetwareorg/helix/critic/guest` and anchored on EVM via `wetwareorg/bases/src/Bases.sol::anchorDah`.
+- **Generator vs Critic.** A Generator proposes a `git/1` delta and a `bit/1` stamp over its root. The Critic checks the fresh challenge and stamp before replay, validates graph invariants, then joins the admitted delta. Stamps are outside the graph core; they do not change its root. The `%og-dah/1` reader remains available for legacy records.
+- **Private witness.** Any replay witness remains local to the Critic; it is not part of a stamp, graph root, or public receipt.
 - **Canonical record.** A `surface1` file lists `%surface1`, `%vertex` lines sorted by `vid`, `%edge` lines sorted by `eid`, `%round` lines recording `admitted` (with 224-hex `O(x)`) or `refused:<code>` (with `ox=none`), and `%dah <dah_root> max_rank=<u64>`. It is a view (§13, S5) and holds roots and commitments only, never bases (S4).
 
 | Id | Predicate |
@@ -635,7 +637,7 @@ out = sha256(row_major_uint8(levels))
 - Two decodes of one web on one machine differ.
 - `python ref/web.py check samples/astronaut-64.web samples/astronaut-64.png` prints a PSNR more than 0.01 dB from `web.json`.
 - `python ref/dna.py decipher samples/astronaut-64.fa out.web` writes bytes other than `samples/astronaut-64.web`.
-- A sequence in the stack is hashed two different ways, or a token, a page or a loop is found holding bases (§13).
+- A sequence digest is treated as authority over content, or a receipt, page or loop is found holding bases (§13).
 - `python ref/loop.py verify samples/astronaut-64.fa samples/astronaut-64.loop.txt` refuses, or prints a head other than `web.json`.
 - `python ref/tensor.py map web samples/astronaut-64.web out.tmap` writes bytes other than `samples/astronaut-64.web.tmap`, or `tf.io.parse_tensor` reads one of its records to another dtype, shape or value (§14).
 - `python ref/deep.py verify samples/astronaut-64.luma.deep samples/astronaut-64.web samples/luma.web` refuses, or prints a head other than `web.json` `composition` (§16).
