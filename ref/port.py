@@ -208,7 +208,9 @@ def verify_sample(path: str | Path) -> tuple[Edge, np.ndarray, bytes, bytes]:
         raise Refusal("root_mismatch")
     source_text = (ROOT / source["path"]).read_text(encoding="ascii")
     source_blobs = [(ROOT / stage["path"]).read_bytes() for stage in source["stages"]]
-    deep.verify(source_text, source_blobs)
+    source_head = deep.verify(source_text, source_blobs)
+    if source_head != edge.src.hex():
+        raise Refusal("root_mismatch")
     src_levels = deep.compose(source_blobs)[-1]
     stage_blob = (ROOT / pin["iface_path"]).read_bytes()
     if web.root(stage_blob) != edge.iface.hex():

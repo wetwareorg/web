@@ -1,7 +1,9 @@
 import hashlib
 import json
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -99,6 +101,47 @@ class PortSample(unittest.TestCase):
         self.assertEqual(head.hex(), manifest["joined_head"])
         self.assertEqual(port.main(["verify", str(path)]), 0)
         self.assertIsInstance(levels, np.ndarray)
+
+    def test_refuses_refitted_source_with_stale_head_pin(self):
+        sample_path = ROOT / "samples/astronaut-64.port.txt"
+        document = json.loads((ROOT / "web.json").read_text())
+        pin = document["port"]["records"][0]
+        edge = port.parse_record(sample_path.read_text("ascii"))
+        source = next(
+            item
+            for item in document["composition"]["deep"]
+            if item["head"] == edge.src.hex()
+        )
+        alternate_blobs = [
+            (ROOT / "samples/coffee-64.web").read_bytes(),
+            (ROOT / "samples/luma.web").read_bytes(),
+        ]
+        alternate_text = port.deep.record(alternate_blobs)
+        self.assertNotEqual(port.deep.head(alternate_text), edge.src.hex())
+
+        with tempfile.TemporaryDirectory() as directory:
+            temp_root = Path(directory)
+
+            def write(relative_path, data):
+                target = temp_root / relative_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+
+            write(pin["path"], sample_path.read_bytes())
+            write("samples/refit.deep", alternate_text.encode("ascii"))
+            write("samples/astronaut-64.web", alternate_blobs[0])
+            write("samples/luma.web", alternate_blobs[1])
+            write(pin["iface_path"], (ROOT / pin["iface_path"]).read_bytes())
+            source["path"] = "samples/refit.deep"
+            (temp_root / "web.json").write_text(json.dumps(document))
+
+            with patch.object(port, "ROOT", temp_root), patch.object(
+                port.deep, "compose", wraps=port.deep.compose
+            ) as compose:
+                with self.assertRaises(port.Refusal) as error:
+                    port.verify_sample(temp_root / pin["path"])
+                self.assertEqual(error.exception.code, "root_mismatch")
+                self.assertEqual(compose.call_count, 1)
 
 
 if __name__ == "__main__":
