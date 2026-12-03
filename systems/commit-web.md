@@ -14,7 +14,7 @@ This system identifies web bytes and surface transitions by their content roots.
   "reads": ["*.web", "web.json"],
   "writes": ["local git/1 receipts"],
   "must": ["check each root against its bytes", "replay every transition", "check bit/1 stamps before graph verification"],
-  "check": ["W3", "W6", "I1-I6"]
+  "check": ["W3", "W6", "I1-I8"]
 }
 ```
 

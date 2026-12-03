@@ -183,11 +183,17 @@ Agents match on codes, never on message text.
 | `bad_deep` | a deep1 record breaks the §16 grammar: header, stage count, numbering or fields (§16) |
 | `bad_kline` | a kline1 record breaks the §17 grammar: header, stage or use count, numbering, fields, or a use without one utility per prefix (§17) |
 | `bad_surface` | a surface1 record or proposal breaks the §18 grammar, version, vertex/edge ids, or `O(x)` field (§18) |
-| `rank_violation` | a DAH hyperedge has a target with `rank(target) <= max(rank(source))` (§18, D1) |
-| `empty_sources` | a DAH hyperedge has no sources (§18, D2) |
-| `empty_targets` | a DAH hyperedge has no targets (§18, D2) |
-| `unknown_vertex` | a DAH hyperedge or proposal references a vertex id absent from the DAH (§18, D3) |
-| `unsorted_or_dup` | a DAH hyperedge's sources or targets are not strictly ascending by 32-byte value (§18, D4) |
+| `bad_stamp` | a bit/1 stamp is malformed or a git/1 proposal bypasses the receiver stamp gate (§18) |
+| `weak_stamp` | a bit/1 stamp has fewer work bits than the receiver minimum (§18) |
+| `stamp_mismatch` | a bit/1 stamp has invalid work or does not cover the git/1 delta root (§18) |
+| `stale_challenge` | a bit/1 challenge was not issued for this round or has already been consumed (§18) |
+| `rank_violation` | a DAH or git/1 edge has a target with `rank(target) <= max(rank(source))` (§18, D1) |
+| `empty_sources` | a DAH or git/1 edge has no sources (§18, D2) |
+| `empty_targets` | a DAH or git/1 edge has no targets (§18, D2) |
+| `unknown_vertex` | a DAH or git/1 edge references a vertex absent from the joined graph (§18, D3) |
+| `unsorted_or_dup` | a DAH or git/1 edge's sources or targets are not strictly ascending by 32-byte value (§18, D4) |
+| `rank_mismatch` | a git/1 edge reference's rank differs from the referenced vertex rank (§18, D5) |
+| `collision` | a git/1 vertex identifier maps to different vertex tuples (§18, D6) |
 | `no_gain` | a Generator self-rewrite or targeted composition does not strictly raise utility (§18), or a trace has fewer than two steps or a step after the first that does not raise utility (§19) |
 | `bad_trace` | a trace1 record breaks the §19 grammar: header, critic id, step count, numbering, fields or commit line (§19) |
 | `not_kline` | a trace's steps after the first are not a recalled K-line among those offered, so its head is withheld (§19) |
@@ -470,7 +476,7 @@ record := "%deep1 stages=" n " grid=" grid(w_0) LF
 ```
 
 - **Induction.** A stage reads the levels before it as positions on its own grid of 256 levels per axis, so `stage(w, L)` is `exact_decode(w)` read at index `L`. Composing uses only the §3 exact decode, so a record replays byte for byte on every machine. A deep net of n stages is a sine network of 2n hidden layers with a uint8 bottleneck between each pair of stages. Universal approximation (`docs/pin-sources.md` §Theory) is a claim about one stage; composing a stage onto a deep net is the only way to make a deeper one.
-- **Interfaces are bound.** The interface between two stages is a uint8 tensor, so it has one byte form and one root, `out_i`. The chain binds each stage's web root to the interface it wrote, so a 32-byte head fits a `bytes32` and names every stage and every interface (`systems/commit-web.md`). Each link `(root(w_i), out_(i-1), out_i)` has the shape of the statement a ZKML proof certifies, that a committed model produced this output from this input (Chen et al., EuroSys 2024). ZKML computes in fixed point and looks up non-linearities in tables, as the §3 exact decode does; no proof system is pinned yet, so replay is the verifier.
+- **Interfaces are bound.** The interface between two stages is a uint8 tensor, so it has one byte form and one root, `out_i`. Each stage web root and output-interface root are bound into the deep head (`systems/commit-web.md`). Verification replays exact inference; no proof system or succinct proof is part of this contract.
 - **Refuse, never guess.** A stage that does not fit the interface before it, or a composition of 0 or more than 64 stages, is `bad_stage`. A record off the grammar is `bad_deep`, a head that is not the chain of its lines is `bad_head`, a web that is not the stage it is named for is `root_mismatch`, and a line that does not replay is `mismatch`.
 - **A view.** A record is regenerated from its webs and never read back into one, like a loop (§13, S5).
 - **Sample.** `samples/luma.web` is a 34-byte stage set by hand, not fitted (`ref/deep.py luma`): `H = 1`, `omega0 = 1`, `y = sin(sin(ε c·x)) / ε` with the BT.601 weights `c = (0.299, 0.587, 0.114)` and `ε = 1/64`, so its grid is `256 × 256 × 256` and `d = 1`. `samples/astronaut-64.luma.deep` composes the sample web with it. The two-stage deep net renders the astronaut's luma at 32.47 dB against the BT.601 luma of the source, and its head is pinned in `web.json` `composition`.
@@ -538,12 +544,16 @@ dah_root(V, E)           = sha256("og-dah-root/1\0" || lp32(sort(V)) || lp32(sor
 G_1 ⊔ G_2                = (V_1 ∪ V_2, E_1 ∪ E_2)                 # associative, commutative, idempotent
 O(x)                     = u32_be(2) || u32_be(tag) || dah_root(G) || dah_root(Δ) || dah_root(G ⊔ Δ) || u64_be(max_rank)   # 112 bytes
 interact(S, A, w)        = exact_forward(AXIS[concat(S, A)], w)    # grid(w) = (256,) * (d_S + d_A), Q30 integers
+git1_step(G, Δ)           = "git1" || root(G) || root(Δ) || root(G ⊔ Δ) || u64_be(max_rank)  # exactly 108 bytes
 ```
 
 - **Arbitrary UAT interaction.** Any shallow `.web` with `grid = (256,) * (d_S + d_A)` is a universal approximator over `(state, action)` pairs evaluated in Q30 integers (`§3 exact_forward`). When `action` is absent (`d_A = 0`), `interact` reduces to a single `deep1` stage (§16). No deeper file format is introduced.
 - **Generator vs Critic.** A Generator proposes a `git/1` delta and a `bit/1` stamp over its root. The Critic checks the fresh challenge and stamp before replay, validates graph invariants, then joins the admitted delta. Stamps are outside the graph core; they do not change its root. The `%og-dah/1` reader remains available for legacy records.
+- **Versioned graph.** `git/1` deltas may cite existing `(vid, rank)` pairs without copying those vertices. The Critic enforces D1–D6 from the catalog spec; the joined git/1 root is the frontier.
+- **Stamp gate.** Each round uses a fresh 32-byte challenge. Scope `surface.git1` requires at least 8 bits; the stamp payload is `root(Δ)`. The stamp is verified before `Critic.verify`; reused challenges refuse `stale_challenge`.
 - **Private witness.** Any replay witness remains local to the Critic; it is not part of a stamp, graph root, or public receipt.
 - **Canonical record.** A `surface1` file lists `%surface1`, `%vertex` lines sorted by `vid`, `%edge` lines sorted by `eid`, `%round` lines recording `admitted` (with 224-hex `O(x)`) or `refused:<code>` (with `ox=none`), and `%dah <dah_root> max_rank=<u64>`. It is a view (§13, S5) and holds roots and commitments only, never bases (S4).
+- **Sample.** `samples/astronaut-64.git1.txt` pins a reproducible challenge and graph transition. Live `Git1Critic` receivers issue fresh challenges with `secrets.token_bytes(32)`.
 
 | Id | Predicate |
 |---|---|
@@ -553,6 +563,8 @@ interact(S, A, w)        = exact_forward(AXIS[concat(S, A)], w)    # grid(w) = (
 | I4 | `Critic.verify` admits only proposals whose witness replays byte for byte and (for `rewrite` and targeted `compose`) strictly raises utility; every invalid proposal is refused with a §5 code |
 | I5 | the pinned sample `samples/astronaut-64.surface.txt` replays to its pinned `sha256`, `dah_root`, verdicts, `O(x)` hashes, and `tmap1` `surface` tensor map |
 | I6 | every refused record or DAH transition returns a §5 code and mutates no state |
+| I7 | `samples/astronaut-64.git1.txt` verifies its stamp before D1–D6, has no copied prior vertex in Δ, and matches its pinned git/1 root and 108-byte step |
+| I8 | joins of concurrent git/1 deltas converge independent of arrival order; stamps do not affect the graph root |
 
 ## §19 Reasoning traces `trace1`
 

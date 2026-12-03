@@ -1,0 +1,54 @@
+{
+  "base": {
+    "edges": [],
+    "vertices": [
+      {
+        "id": "deep:astronaut-64-luma",
+        "payload": "712d7583d9b84f8d53e9e1776456747f277b734323ad2a68cc1f5c4b20ed114c",
+        "rank": 0,
+        "vid": "d4ed4be866f3bd05f9250aee3de3e2003f2c061855f9c1e8c9af1d4e1011c52c"
+      }
+    ]
+  },
+  "delta": {
+    "edges": [
+      {
+        "eid": "5bd23e31cdbc4198b0abeabc33b517af8a753ce376d26c848ff46563d9d82afd",
+        "label": "surface-replay",
+        "proof": "eec19158632ab15a380c0700a8099b410dbe466c0eb29bd779b19a0bb8b811e7",
+        "src": [
+          {
+            "rank": 0,
+            "vid": "d4ed4be866f3bd05f9250aee3de3e2003f2c061855f9c1e8c9af1d4e1011c52c"
+          }
+        ],
+        "tgt": [
+          {
+            "rank": 1,
+            "vid": "8443a949fbecd361bb8af2a265891bb4165de1aa0b95349f8fa8e0568f1370b0"
+          }
+        ]
+      }
+    ],
+    "vertices": [
+      {
+        "id": "surface:astronaut-64-curve",
+        "payload": "58f83cb38acdb3b86bd82b93ed8fd30869cf8e7dada92eb8b2001ef180576a23",
+        "rank": 1,
+        "vid": "8443a949fbecd361bb8af2a265891bb4165de1aa0b95349f8fa8e0568f1370b0"
+      }
+    ]
+  },
+  "delta_root": "41ec054ceb1c3eaf2dc33ff1b0e0b0a287d67368f345ac5a10e6524a544bcde8",
+  "format": "surface1/git-1",
+  "previous_root": "3ac0e998c5f28047b30da387270b07b7cc1bcb8c971158a727bdd03becd562e9",
+  "root": "b3a3177c5cf2fa5de2b4fc5f6ae5d0fd34c3ec65e16c204853caf81a1fc1da6d",
+  "stamp": {
+    "bits": 8,
+    "challenge": "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+    "counter": 187,
+    "payload": "41ec054ceb1c3eaf2dc33ff1b0e0b0a287d67368f345ac5a10e6524a544bcde8",
+    "scope": "surface.git1"
+  },
+  "step": "676974313ac0e998c5f28047b30da387270b07b7cc1bcb8c971158a727bdd03becd562e941ec054ceb1c3eaf2dc33ff1b0e0b0a287d67368f345ac5a10e6524a544bcde8b3a3177c5cf2fa5de2b4fc5f6ae5d0fd34c3ec65e16c204853caf81a1fc1da6d0000000000000001"
+}

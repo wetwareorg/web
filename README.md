@@ -136,6 +136,7 @@ A `surface1` ledger (contract §18, [`ref/surface.py`](ref/surface.py)) keeps th
 ```sh
 python ref/surface.py check samples/astronaut-64.surface.txt
 python ref/surface.py head  samples/astronaut-64.surface.txt
+python ref/surface.py verify samples/astronaut-64.git1.txt
 ```
 
 ## Reasoning traces: `trace1`
@@ -173,9 +174,11 @@ python ref/trace.py head samples/astronaut-64.luma-curve.trace
 | [`ref/deep.py`](ref/deep.py) | The `deep1` composition: shallow webs into a deep net, interfaces hash-chained. |
 | [`ref/compose.py`](ref/compose.py) | The `kline1` K-lines: compositions recalled once they worked twice, deep nets grown by induction. |
 | [`ref/surface.py`](ref/surface.py) | Legacy `%og-dah/1` reader and versioned `git/1` receipts with `bit/1` stamps. |
+| [`ref/git1.py`](ref/git1.py) | Canonical BLAKE3 git/1 vertices, edges, graph roots, joins, and step commitments. |
+| [`ref/bit1.py`](ref/bit1.py) | Canonical bit/1 Hashcash stamps over fresh challenges. |
 | [`ref/trace.py`](ref/trace.py) | The `trace1` reasoning traces: shallow webs as committed Type 1 steps, deep nets as Type 2 traces committed only by a recalled K-line. |
 | [`ref/loop.py`](ref/loop.py) | The `loop1` pseudovisual chain of thought: think, hypothesize, act, observe. |
-| [`web.json`](web.json) | Pins for the sample: source hash, web root, size and PSNR, and its DNA sequence. |
+| [`web.json`](web.json) | Pins for sample sources, web roots, fidelity, and replayable port/surface receipts. |
 | [`ooc/web.og`](ooc/web.og) | A compact map of the files, for agents that traverse links. |
 
 ## Current status
