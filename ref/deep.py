@@ -45,13 +45,27 @@ def compose(blobs):
     ws = stage_shapes(blobs)
     out = [web.exact_decode(blobs[0])]
     for w in ws[1:]:
-        prev = out[-1]
-        x = AXIS[prev.reshape(-1, prev.shape[-1])]
-        y = np.empty((len(x), w["d_out"]), np.uint8)
-        for i in range(0, len(x), web.DECODE_ROWS):
-            y[i : i + web.DECODE_ROWS] = web.exact_forward(x[i : i + web.DECODE_ROWS], w["params"], w["omega0"])
-        out.append(y.reshape(*prev.shape[:-1], w["d_out"]))
+        out.append(_apply_stage(w, out[-1]))
     return out
+
+
+def _apply_stage(w, levels):
+    prev = np.asarray(levels, dtype=np.uint8)
+    if prev.ndim < 2:
+        raise web.Refusal("bad_stage", f"stage input needs grid + channels, got {prev.shape}")
+    want = (LEVELS,) * prev.shape[-1]
+    if w["grid"] != want:
+        raise web.Refusal("bad_stage", f"stage grid {w['grid']}, interface needs {want}")
+    x = AXIS[prev.reshape(-1, prev.shape[-1])]
+    y = np.empty((len(x), w["d_out"]), np.uint8)
+    for i in range(0, len(x), web.DECODE_ROWS):
+        y[i : i + web.DECODE_ROWS] = web.exact_forward(x[i : i + web.DECODE_ROWS], w["params"], w["omega0"])
+    return y.reshape(*prev.shape[:-1], w["d_out"])
+
+
+def apply_stage(blob, levels):
+    """Apply one shallow stage to uint8 interface levels using the deep1 Q30 forward path."""
+    return _apply_stage(web.unpack(blob), levels)
 
 
 def out_root(levels):

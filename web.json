@@ -153,6 +153,23 @@
       }
     ]
   },
+  "port": {
+    "format": "port1",
+    "reference": "ref/port.py",
+    "spec": "docs/follow-agent-contract.md §20",
+    "records": [
+      {
+        "name": "astronaut-64-port",
+        "path": "samples/astronaut-64.port.txt",
+        "sha256": "6d20565c5cebce0cf8fd55444980e32db53c5fb95526f470106d358ae75c4f38",
+        "head": "712d7583d9b84f8d53e9e1776456747f277b734323ad2a68cc1f5c4b20ed114c",
+        "iface_path": "samples/astronaut-64.curve.web",
+        "edge_id": "45bdd6578b234baa1aa7b090c1f7a73db4ee04ea4e65774eff81d6ff420399bc",
+        "dst": "58f83cb38acdb3b86bd82b93ed8fd30869cf8e7dada92eb8b2001ef180576a23",
+        "joined_head": "0f7a255eca9f5483edbe2ee984ffda16473b27c3c33865c08c580b9b4944e778"
+      }
+    ]
+  },
   "tune": {
     "reference": "ref/tune.py",
     "spec": "docs/follow-agent-contract.md §15",

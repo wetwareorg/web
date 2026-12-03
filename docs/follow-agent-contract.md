@@ -593,6 +593,27 @@ step    := "%step " i " web=" root " in=" in_i " out=" out_i " d=" d " utility="
 | Y5 | a claimed utility, view, diff or verdict, in the trace or in an offered K-line's uses, that the critic does not recompute is refused `mismatch`; withdrawing the K-line that committed a trace makes its replay refuse |
 | Y6 | every malformed record is refused `bad_trace`, `bad_head`, `bad_stage`, `root_mismatch` or `shape_mismatch` |
 
+## §20 Port edges `port1`
+
+`port1` edges name a source head, a receiver-pinned shallow interface, the SHA-256 of output levels, and one combine mode. The 129-byte edge and its id, destination, joins, and refusal codes are defined by [`catalog/systems/port-1.md`](https://github.com/wetwareorg/catalog/blob/main/systems/port-1.md); this section adds web replay.
+
+```text
+iface = sha256(receiver-pinned shallow .web bytes)
+levels = deep1.apply_stage(pinned_iface, src_levels)
+out = sha256(row_major_uint8(levels))
+```
+
+- The interface root is `ref/web.py`'s SHA-256 web root, the same root used for each stage by `deep1`.
+- The receiver executes only its pinned copy. Sender-attached bytes with a different root are refused `root_mismatch`; matching sender bytes do not replace the receiver pin.
+- Replay checks the level output against `out`, then checks the edge destination. `cat` concatenates level bytes, `max` takes their elementwise maximum, and `none`/`id` admit one edge only; a message verb is not a web level.
+
+| Id | Predicate |
+|---|---|
+| P1 | `src`, `iface`, `out`, and `dst` are 32-byte values and the edge id is SHA-256 of the canonical encoding |
+| P2 | the receiver pin hashes to `iface` and exactly replays `out` |
+| P3 | joined edges share a combine mode and interface; `cat` and `max` are deterministic and set union is associative, commutative, and idempotent |
+| P4 | missing pins, hash mismatches, conflicting modes, invalid heads, and multi-edge `none`/`id` cuts refuse using the catalog refusal codes |
+
 ## Citations
 
 - Universal approximation: Cybenko 1989, Hornik 1991 (`docs/pin-sources.md` §Theory).
