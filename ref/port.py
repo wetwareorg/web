@@ -1,4 +1,4 @@
-"""Reference implementation of flat port1 edges and receiver-side joins."""
+"""Reference implementation of flat port1 edges and receiver-side `web1` Q30 replay."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Collection, Mapping
 
 import numpy as np
 
@@ -93,6 +93,24 @@ def join_edges(*sets: set[bytes] | frozenset[bytes]) -> frozenset[bytes]:
     return frozenset(result)
 
 
+def verify_pin(iface: bytes, pins: Mapping[bytes, bytes]) -> bytes:
+    """Resolve and canonically unpack a receiver-pinned `web1` shallow network.
+
+    The SHA-256 `iface` digest is a cache key; canonical `web1` parsing and local
+    Q30 evaluation are the post-quantum check. Non-`web1` pins refuse `bad_weight`.
+    """
+    if iface not in pins:
+        raise Refusal("unpinned")
+    stage_blob = pins[iface]
+    if sha256(stage_blob) != iface:
+        raise Refusal("root_mismatch")
+    try:
+        web.unpack(stage_blob)
+    except web.Refusal as error:
+        raise Refusal("bad_weight") from error
+    return stage_blob
+
+
 def verify_edge(edge: Edge, levels: bytes) -> None:
     if sha256(levels) != edge.out:
         raise Refusal("mismatch")
@@ -108,13 +126,18 @@ def join_cut(
     levels_by_id: Mapping[bytes, bytes],
     pins: Mapping[bytes, bytes],
     attached_weights: Mapping[bytes, bytes] | None = None,
+    expected_combine: int | None = None,
+    trust_cone: Collection[bytes] | None = None,
 ) -> tuple[bytes, bytes]:
     if not edges:
         raise Refusal("no_head")
     unique = {edge.id: edge for edge in edges}
     ordered = [unique[key] for key in sorted(unique)]
     first = ordered[0]
-    if any(edge.combine != first.combine for edge in ordered):
+    combine = first.combine if expected_combine is None else expected_combine
+    if combine not in (COMBINE_NONE, COMBINE_ID, COMBINE_CAT, COMBINE_MAX):
+        raise Refusal("combine_conflict")
+    if any(edge.combine != combine for edge in ordered):
         raise Refusal("combine_conflict")
     if any(edge.iface != first.iface for edge in ordered):
         raise Refusal("root_mismatch")
@@ -122,10 +145,11 @@ def join_cut(
         if attached_weights is not None and edge.id in attached_weights:
             if sha256(attached_weights[edge.id]) != edge.iface:
                 raise Refusal("root_mismatch")
-    if first.iface not in pins:
-        raise Refusal("unpinned")
-    if sha256(pins[first.iface]) != first.iface:
-        raise Refusal("root_mismatch")
+    verify_pin(first.iface, pins)
+    if trust_cone is not None:
+        cone = set(trust_cone)
+        if any(edge.src not in cone for edge in ordered):
+            raise Refusal("unpinned")
 
     edge_levels: list[bytes] = []
     for edge in ordered:
@@ -135,11 +159,11 @@ def join_cut(
         verify_edge(edge, levels)
         edge_levels.append(levels)
 
-    if first.combine in (COMBINE_NONE, COMBINE_ID) and len(ordered) > 1:
+    if combine in (COMBINE_NONE, COMBINE_ID) and len(ordered) > 1:
         raise Refusal("no_head")
-    if first.combine in (COMBINE_NONE, COMBINE_ID):
+    if combine in (COMBINE_NONE, COMBINE_ID):
         joined_levels = edge_levels[0]
-    elif first.combine == COMBINE_CAT:
+    elif combine == COMBINE_CAT:
         joined_levels = b"".join(edge_levels)
     else:
         lengths = {len(levels) for levels in edge_levels}
@@ -151,7 +175,7 @@ def join_cut(
 
     head = sha256(
         b"port1-join\0"
-        + bytes((first.combine,))
+        + bytes((combine,))
         + lp32([edge.id for edge in ordered])
         + sha256(joined_levels)
     )
@@ -167,15 +191,51 @@ def replay(
     if attached_weights is not None and edge.id in attached_weights:
         if sha256(attached_weights[edge.id]) != edge.iface:
             raise Refusal("root_mismatch")
-    if edge.iface not in pins:
-        raise Refusal("unpinned")
-    stage_blob = pins[edge.iface]
-    if sha256(stage_blob) != edge.iface:
-        raise Refusal("root_mismatch")
+    stage_blob = verify_pin(edge.iface, pins)
     levels = deep.apply_stage(stage_blob, src_levels)
     raw_levels = np.ascontiguousarray(levels, dtype=np.uint8).tobytes()
     verify_edge(edge, raw_levels)
     return levels
+
+
+def replay_cut(
+    edges: list[Edge],
+    src_levels_by_id: Mapping[bytes, bytes | np.ndarray],
+    pins: Mapping[bytes, bytes],
+    expected_combine: int,
+    attached_weights: Mapping[bytes, bytes] | None = None,
+    trust_cone: Collection[bytes] | None = None,
+) -> tuple[bytes, bytes]:
+    """Evaluate the receiver-pinned `web1` stage via Q30 `exact_forward` and join."""
+    if not edges:
+        raise Refusal("no_head")
+    first = edges[0]
+    stage_blob = verify_pin(first.iface, pins)
+    d_in = len(web.unpack(stage_blob)["grid"])
+    replayed: dict[bytes, bytes] = {}
+    for edge in edges:
+        raw_src = src_levels_by_id.get(edge.id)
+        if raw_src is None:
+            raise Refusal("mismatch")
+        if isinstance(raw_src, (bytes, bytearray)):
+            if not raw_src or len(raw_src) % d_in != 0:
+                raise Refusal("mismatch")
+            src_arr = np.frombuffer(raw_src, dtype=np.uint8).reshape(-1, d_in)
+        else:
+            src_arr = np.asarray(raw_src, dtype=np.uint8)
+        try:
+            levels = deep.apply_stage(stage_blob, src_arr)
+        except web.Refusal as error:
+            raise Refusal("mismatch") from error
+        replayed[edge.id] = np.ascontiguousarray(levels, dtype=np.uint8).tobytes()
+    return join_cut(
+        edges,
+        replayed,
+        pins,
+        attached_weights=attached_weights,
+        expected_combine=expected_combine,
+        trust_cone=trust_cone,
+    )
 
 
 def verify_sample(path: str | Path) -> tuple[Edge, np.ndarray, bytes, bytes]:
@@ -217,7 +277,12 @@ def verify_sample(path: str | Path) -> tuple[Edge, np.ndarray, bytes, bytes]:
         raise Refusal("root_mismatch")
     levels = replay(edge, src_levels, {edge.iface: stage_blob})
     raw_levels = np.ascontiguousarray(levels, dtype=np.uint8).tobytes()
-    head, _ = join_cut([edge], {edge.id: raw_levels}, {edge.iface: stage_blob})
+    head, _ = join_cut(
+        [edge],
+        {edge.id: raw_levels},
+        {edge.iface: stage_blob},
+        expected_combine=edge.combine,
+    )
     return edge, levels, raw_levels, head
 
 

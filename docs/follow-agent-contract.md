@@ -609,24 +609,24 @@ step    := "%step " i " web=" root " in=" in_i " out=" out_i " d=" d " utility="
 
 ## §20 Port edges `port1`
 
-`port1` edges name a source head, a receiver-pinned shallow interface, the SHA-256 of output levels, and one combine mode. The 129-byte edge and its id, destination, joins, and refusal codes are defined by [`catalog/systems/port-1.md`](https://github.com/wetwareorg/catalog/blob/main/systems/port-1.md); this section adds web replay.
+`port1` edges are the shallow-network messaging primitive for the Reactor Networking Protocol (`git/1` + `bit/1` + `port/1` under `P == NP` and HOTL). Each 129-byte edge cites a source head, a receiver-pinned canonical `web1` shallow network (`<= 65,536` bytes), the SHA-256 of replayed output levels, and one receiver-declared combine mode. The 129-byte layout, refusal codes, and golden vectors match [`catalog/systems/port-1.md`](https://github.com/wetwareorg/catalog/blob/main/systems/port-1.md).
 
 ```text
-iface = sha256(receiver-pinned shallow .web bytes)
-levels = deep1.apply_stage(pinned_iface, src_levels)
-out = sha256(row_major_uint8(levels))
+iface  = sha256(receiver-pinned canonical web1 bytes)   # cache key; evaluation is the check
+levels = deep1.apply_stage(pinned_iface, src_levels)    # Q30 integer exact_forward
+out    = sha256(row_major_uint8(levels))
 ```
 
-- The interface root is `ref/web.py`'s SHA-256 web root, the same root used for each stage by `deep1`.
-- The receiver executes only its pinned copy. Sender-attached bytes with a different root are refused `root_mismatch`; matching sender bytes do not replace the receiver pin.
-- Replay checks the level output against `out`, then checks the edge destination. `cat` concatenates level bytes, `max` takes their elementwise maximum, and `none`/`id` admit one edge only; a message verb is not a web level.
+- A bounded `web1` shallow network is a graph vertex; a `deep1` composition is a trajectory across those vertices. The receiver executes only its pinned `web1` copy and refuses any non-`web1` pin as `bad_weight`.
+- Under `P == NP`, key possession and signature suites (`pq_proof`, ML-KEM, ML-DSA, SLH-DSA) do not appear on the edge. Local Q30 `exact_forward` evaluation is the check. Sender-attached bytes with a different root refuse `root_mismatch`; matching sender bytes are never applied.
+- The receiver declares `combine` before the bag exists; a disagreeing edge refuses `combine_conflict`, and averaging is never implemented. `cat` concatenates level bytes in ascending edge-id order, `max` takes their elementwise maximum strictly inside a receiver-enumerated trust cone (such as `kline1`-recalled heads, refusing outsiders as `unpinned`), and `none`/`id` admit one edge only. Discrete `msg/1` verbs and local Steward `charter` / `amend` / `stop` commands never become web levels.
 
 | Id | Predicate |
 |---|---|
-| P1 | `src`, `iface`, `out`, and `dst` are 32-byte values and the edge id is SHA-256 of the canonical encoding |
-| P2 | the receiver pin hashes to `iface` and exactly replays `out` |
-| P3 | joined edges share a combine mode and interface; `cat` and `max` are deterministic and set union is associative, commutative, and idempotent |
-| P4 | missing pins, hash mismatches, conflicting modes, invalid heads, and multi-edge `none`/`id` cuts refuse using the catalog refusal codes |
+| P1 | `src`, `iface`, `out`, and `dst` are 32-byte values and the edge id is SHA-256 of the canonical 129-byte encoding |
+| P2 | the receiver pin parses as canonical `web1` (`bad_weight` otherwise), hashes to `iface`, and exactly replays `out` via Q30 `exact_forward` |
+| P3 | joined edges match the receiver-declared `combine` and `iface`; `cat` and cone-scoped `max` are deterministic and edge-set union is associative, commutative, and idempotent |
+| P4 | missing pins, non-`web1` pins, hash mismatches, untrusted `max` sources, conflicting modes, invalid heads, and multi-edge `none`/`id` cuts refuse using the catalog refusal codes |
 
 ## Citations
 
