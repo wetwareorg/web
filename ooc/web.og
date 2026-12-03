@@ -2,10 +2,10 @@
 title: web route and file index
 version: 11
 updated: 2026-12-01
-domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|dah|reasoning-trace|type1-type2|media|on-chain|dna-primitive|stack|tensor-map
+domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|git1|bit1|reasoning-trace|type1-type2|media|content-addressed|dna-primitive|stack|tensor-map
 scope: all
 governs: docs/follow-agent-contract.md
-checksum: sha256:280b55d63fbbb3ccef2b38d15bd2bd0e7638aa830362aa745a6bd851b00cf94e
+checksum: sha256:28b9acadd10d44e6cb2b1636398a266d99258e5359a2124da2325b303ab09038
 ::end
 
 ::schema
@@ -17,14 +17,14 @@ scope-levels: [all, encoder, decoder, committer]
 ::index
 # id | type | scope | conf | keywords
 banner | meta | all | 1.00 | academic, lossy, not-provenance
-seq | primitive | all | 1.00 | dna.md, .dna, ACGT, sequence-root, chain-root (salted; bases root, helix sequence-root), S1-S6
-stack | map | all | 1.00 | tesseract, web, bases, helix, boundary-values, no-crossed-names
+seq | primitive | all | 1.00 | dna.md, .dna, ACGT, sequence-root, content-identity-only, S1-S6
+stack | map | all | 1.00 | tesseract, web, git1, bit1, bases, med3, helix, boundary-values, no-crossed-names
 contract | stage | all | 1.00 | .web, web1, bytes, decode, root, refusals, fidelity, deep-net-form, W1-W8, C1-C5
 pins | stage | all | 1.00 | cybenko-1989, hornik-1991, siren, coin, functa, dwsnets, zkml-2024, bt601, astronaut@88431cd9
 cyber | stage | all | 0.50 | receptive-field, sinusoid-basis, closed-loop, hypothesis
 encode | skill | encoder | 1.00 | sine-2x64, adam, binary16, seed, not-normative
 decode | skill | decoder | 1.00 | binary64, exact-decode, q30, sine-table, round-half-even, psnr, root-check
-commit | system | committer | 1.00 | bytes32-root, calldata, commit-reveal, chain-null, 145544-gas
+commit | system | all | 1.00 | web-root, sha256-bytes, git1-receipt, bit1-edge-stamp, replay
 web1:3add10e021a62cdaabe4ea71fc077d45543ff5f6d91e8ab2a664cc9a79dd0d89 | web | all | 1.00 | astronaut-64, 9110-bytes, psnr-31.18
 dna1 | system | all | 1.00 | synthetic-dna, rotating-code, no-homopolymer, bases-root, D1-D4, D6
 pool1 | system | all | 1.00 | oligo-pool, 117nt, 4x-overlap, index-parity, revcomp, majority-vote, D7-D11
@@ -34,6 +34,8 @@ tune | system | all | 1.00 | tinker-api, trainer, forward-backward, optim-step, 
 tmap1 | system | all | 1.00 | tensor-map, .tmap, tensorflow-DataType, TensorProto, tensor-root, exact-or-view, T1-T4
 kline1 | system | all | 1.00 | k-line, composition-function, induction, grow, utility-psnr, recall-2-targets, kline-head, L1-L5
 surface1 | system | all | 1.00 | interaction-surface, dah-2, og-dah/1, join-semilattice, ox-112, generator-godel, critic-von-neumann, I1-I6
+git1 | system | all | 1.00 | catalog-git-1, merkle-crdt, graph-root, 108-byte-step, rank-check
+bit1 | system | all | 1.00 | catalog-bit-1, hashcash, fresh-challenge, edge-stamp
 trace1 | system | all | 1.00 | type1-step, type2-trace, step-id, trace-head, kline-gated, pinned-critic, recomputed-utility, view-and-diff, Y1-Y6
 klines | memory | all | 1.00 | k-line, minsky-1980, replicated, refuse-never-guess, computed-verdict, exact-or-view, one-root-rule, replay-normative, machine-is-data, pin-never-vendor, finalized-block, specbase-shape, fixed-critic, K1-K10
 stop | assertion | all | 1.00 | rendered, checked, sufficient
@@ -140,10 +142,10 @@ Load skills/decode-web.md; run ref/web.py decode or check.
 
 ::node [id=commit type=system confidence=1.00 scope=committer updated=2026-11-26]
 ::dense
-root=sha256(bytes)|calldata-or-content-store|commit-reveal=bases|chain=null
+root=sha256(bytes)|content-addressed|git1-graph-receipt|bit1-edge-stamp
 ::end
 ::full
-Load systems/commit-web.md; no contract is pinned yet.
+Load systems/commit-web.md; web roots and surface receipts are content-addressed and replayable.
 ::end
 ::edges
 ->[:requires] systems/commit-web.md
@@ -219,7 +221,7 @@ Load docs/follow-agent-contract.md §16. samples/astronaut-64.luma.deep composes
 
 ::node [id=loop1 type=system confidence=1.00 scope=all updated=2026-11-26]
 ::dense
-ref=ref/loop.py|think=view1|hypothesis=view1,refused:code,changed<=max|views=exact_decode|margins=verify-only|act=lose,damage,reads>unpool>decipher|observe=view1+diff|verdict=computed|head=sha256-chain|bases-receipt|D14-D16
+ref=ref/loop.py|think=view1|hypothesis=view1,refused:code,changed<=max|views=exact_decode|margins=verify-only|act=lose,damage,reads>unpool>decipher|observe=view1+diff|verdict=computed|head=sha256-chain|content-root|D14-D16
 ::end
 ::full
 Load docs/follow-agent-contract.md §12. samples/astronaut-64.loop.txt is the sample loop over samples/astronaut-64.fa; its head is pinned in web.json.
@@ -255,7 +257,7 @@ Load docs/follow-agent-contract.md §15. samples/astronaut-64.r8.adapter.tmap me
 
 ::node [id=tmap1 type=system confidence=1.00 scope=all updated=2026-11-27]
 ::dense
-ref=ref/tensor.py|tensor.md|tmap1=kind+named-records|dtype=tensorflow-DataType|record=TensorProto(dtype,shape,tensor_content)|root=sha256(bytes)|exact=web,sequence,pool|view=loop,deep|neighbours=plan,token,order,board|T1-T4
+ref=ref/tensor.py|tensor.md|tmap1=kind+named-records|dtype=tensorflow-DataType|record=TensorProto(dtype,shape,tensor_content)|root=sha256(bytes)|exact=web,sequence,pool|view=loop,deep|neighbours=plan,git1,bit1,order,board|T1-T4
 ::end
 ::full
 Load tensor.md, then docs/follow-agent-contract.md §14. Every stack object has exactly one tensor map; samples/astronaut-64.web.tmap is the map of samples/astronaut-64.web and every sample map root is pinned in web.json tensors.
@@ -270,7 +272,7 @@ Load tensor.md, then docs/follow-agent-contract.md §14. Every stack object has 
 
 ::node [id=seq type=primitive confidence=1.00 scope=all updated=2026-11-26]
 ::dense
-alphabet=ACGT|one-record|root=sha256(ascii(seq))|chain=sha256(salt32||ascii(seq))|bases-only-in-.fa/.dna/pool|S1-S6
+alphabet=ACGT|one-record|root=sha256(ascii(seq))|content-identity-only|bases-only-in-.fa/.dna/pool|S1-S6
 ::end
 ::full
 Load dna.md, then docs/follow-agent-contract.md §13. dna1, pool1 oligos and tess1 parts are this object under extra constraints.
@@ -287,7 +289,7 @@ Load dna.md, then docs/follow-agent-contract.md §13. dna1, pool1 oligos and tes
 
 ::node [id=stack type=map confidence=1.00 scope=all updated=2026-11-26]
 ::dense
-wetwareorg>tesseract(.tess,plan-root)|web(.web,web-root;deep1,deep-head;kline1,kline-head;.dna,sequence-root;pool1;loop1;.tmap,tensor-root)|bases(token,chain-root+length)|helix(dna:,locus-root)
+wetwareorg>tesseract(.tess,plan-root)|web(.web,web-root;deep1,deep-head;kline1,kline-head;.dna,sequence-root;pool1;loop1;.tmap,tensor-root)|catalog(git1,graph-root;bit1,edge-stamp)|bases,med3,helix(sequence-root)
 ::end
 ::full
 Load docs/organize-stack.md. Only roots cross upward; only sequence files hold bases.
@@ -337,7 +339,7 @@ Load docs/follow-agent-contract.md §19. samples/astronaut-64.luma.trace is comm
 
 ::node [id=surface1 type=system confidence=1.00 scope=all updated=2026-12-01]
 ::dense
-ref=ref/surface.py|schema=og-dah/1|join=associative-commutative-idempotent|interact=exact_forward(state,action)|generator=godel-machine|critic=von-neumann-zkvm|ox=112B|anchor=bases:anchorDah|I1-I6
+ref=ref/surface.py|legacy=og-dah/1-unchanged|successor=git/1|stamp=bit/1|join=associative-commutative-idempotent|interact=exact_forward(state,action)|I1-I6
 ::end
 ::full
 Load docs/follow-agent-contract.md §18. samples/astronaut-64.surface.txt replays a 4-round Generator vs Critic match (rewrite, compose, refused:no_gain, interact); pins in web.json surfaces. A view, not a store.
@@ -357,6 +359,30 @@ Load docs/follow-agent-contract.md §18. samples/astronaut-64.surface.txt replay
 ->[:refuses] bad_head
 ->[:refuses] root_mismatch
 ->[:refuses] mismatch
+::end
+::end
+
+::node [id=git1 type=system confidence=1.00 scope=all updated=2026-12-03]
+::dense
+spec=wetwareorg/catalog/systems/git-1.md|root=blake3-merkle-crdt|step=108B|rank-checked|I1-I6
+::end
+::full
+Load catalog systems/git-1.md. New surface receipts use the graph root; legacy og-dah/1 bytes are unchanged.
+::end
+::edges
+->[:requires] surface1
+::end
+::end
+
+::node [id=bit1 type=system confidence=1.00 scope=all updated=2026-12-03]
+::dense
+spec=wetwareorg/catalog/systems/bit-1.md|hashcash|fresh-random-challenge|stamp-outside-graph-core
+::end
+::full
+Load catalog systems/bit-1.md. A stamp does not change the git/1 graph root.
+::end
+::edges
+->[:requires] git1
 ::end
 ::end
 
@@ -392,5 +418,6 @@ v8=kline1-compositions-as-klines|grow-by-induction|coffee-64-sample|L1-L5
 v9=exact-decode-q30|loop1-changed-max|vote-margins|tune-node|graph-backlinks
 v10=surface1-uat-interaction-surfaces|og-dah/1|generator-godel-vs-critic-von-neumann|ox-112|I1-I6
 v11=trace1-type1-steps-type2-traces|kline-gated-head|pinned-critic|K10|Y1-Y6
+v12=content-addressed-git1-receipts|bit1-edge-stamps|sequence-root-not-authority
 ::end
 ::end

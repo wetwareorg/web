@@ -1,15 +1,9 @@
-"""Reference `surface1`: UAT interaction surfaces on `join-semilattice::DAH` (`%og-dah/1`), with a Gödel-machine
-Generator vs deterministic von Neumann Critic loop (contract §18; WET-139 / WET-162).
+"""Reference `surface1`: legacy `%og-dah/1` bytes and versioned content-addressed `git/1` receipts (contract §18).
 
 Needs only Python 3.10+, numpy and sibling `ref/` modules (`web`, `deep`, `compose`, `tune`, `tensor`).
-Promotes the ledger of shallow UAT networks (`.web`) into an arbitrary interaction surface:
-- State is a `join-semilattice::DAH` (`%og-dah/1`, byte-identical to `wetwareorg/catalog/systems/dah-2.md` and
-  `wetwareorg/helix/critic/core`): content-addressed vertices and directed hyperedges with strict rank monotonicity
-  so concurrent transitions merge via associative, commutative, idempotent join (`⊔`) without cycles.
-- Arbitrary interactions evaluate shallow UAT networks over `(state, action)` inputs in Q30 integers (`exact_forward`).
-- The untrusted Gödel-machine `Generator` proposes transitions (`compose`, `interact`, `rewrite`) with private `O_top`
-  witnesses; the deterministic von Neumann `Critic` replays the witness, enforces DAH invariants and utility gain,
-  and emits only the 112-byte Observer World commitment `O(x)` ready for `helix/critic/guest` and `Bases.anchorDah`.
+The `%og-dah/1` codec remains unchanged. New `git/1` graph deltas use `bit/1` challenge stamps outside the graph core;
+catalog defines their canonical bytes and refusal codes. Arbitrary interactions still evaluate shallow UAT networks in
+Q30 integers through `exact_forward`.
 """
 
 from __future__ import annotations
@@ -19,6 +13,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import re
+import secrets
 import struct
 import sys
 from pathlib import Path
@@ -28,6 +23,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compose  # noqa: E402
 import deep  # noqa: E402
+import bit1  # noqa: E402
+import git1  # noqa: E402
 import tensor  # noqa: E402
 import tune  # noqa: E402
 import web  # noqa: E402
@@ -45,6 +42,10 @@ ID_RE = re.compile(r"[A-Za-z0-9_.:/-]{1,128}")
 LABEL_RE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 CODE_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
 KINDS = ("compose", "interact", "rewrite")
+GIT1_SCOPE = "surface.git1"
+GIT1_MINIMUM_BITS = 8
+GIT1_FORMAT = "surface1/git-1"
+_GIT1_STAMP_GATE = object()
 
 HEADER_RE = re.compile(r"%surface1 version=2 vertices=(0|[1-9][0-9]*) edges=(0|[1-9][0-9]*) rounds=(0|[1-9][0-9]*)")
 VERTEX_RE = re.compile(r"%vertex ([A-Za-z0-9_.:/-]{1,128}) rank=(0|[1-9][0-9]*) payload=([0-9a-f]{64}) vid=([0-9a-f]{64})")
@@ -225,7 +226,7 @@ class Dah:
 
 
 def ox(observer_tag: int, prev: Dah, delta: Dah) -> bytes:
-    """112-byte Observer World public commitment `O(x)` matching `catalog/systems/dah-2.md` and `Bases.anchorDah`."""
+    """112-byte Observer World public commitment `O(x)` matching catalog's legacy dah-2 specification."""
     if not isinstance(observer_tag, int) or isinstance(observer_tag, bool) or not 0 <= observer_tag < (1 << 32):
         raise Refusal("bad_surface", f"bad observer_tag: {observer_tag!r}")
     nxt = prev.join(delta)
@@ -338,8 +339,31 @@ class Verdict:
     witness_json: str | None
 
 
+@dataclass(frozen=True)
+class Git1Proposal:
+    delta: git1.Graph
+    stamp: dict[str, str | int]
+    challenge: bytes
+    _stamp_gate: object | None = None
+
+
+@dataclass(frozen=True)
+class Git1Verdict:
+    step: bytes
+    previous_root: bytes
+    delta_root: bytes
+    root: bytes
+    graph: git1.Graph
+
+
 class Generator:
     """Gödel-machine Generator (`%GPU-RSI` role): proposes candidate self-rewrites, compositions, and interactions."""
+
+    @staticmethod
+    def propose_git1(delta: git1.Graph, challenge: bytes, bits: int = GIT1_MINIMUM_BITS) -> Git1Proposal:
+        """Stamp an incremental git/1 delta without adding stamp bytes to the graph."""
+        stamp = bit1.mint(GIT1_SCOPE, git1.root(delta), challenge, bits)
+        return Git1Proposal(delta=delta, stamp=stamp, challenge=challenge)
 
     @staticmethod
     def propose_rewrite(
@@ -495,7 +519,7 @@ class Generator:
 
 
 class Critic:
-    """Deterministic von Neumann Critic (`%CPU-web3` zkVM role): replays `O_top` witness and commits 112-byte `O(x)`."""
+    """Deterministic Critic: replays local witnesses and emits legacy 112-byte `O(x)` commitments."""
 
     @staticmethod
     def _validate_dah(d: Dah) -> None:
@@ -513,16 +537,22 @@ class Critic:
     @classmethod
     def verify(
         cls,
-        prev: Dah,
-        proposal: Proposal,
+        prev: Dah | git1.Graph,
+        proposal: Proposal | Git1Proposal,
         observer_tag: int = OBSERVER_ROOT,
         objective: np.ndarray | None = None,
-    ) -> Verdict:
+    ) -> Verdict | Git1Verdict:
         """Verify an untrusted Generator proposal against `prev`. Raises `Refusal` on any violation.
 
         When `objective` is provided by the caller, the Critic evaluates the utility gate against `objective`
         rather than trusting the Generator's witness target/media.
         """
+        if isinstance(proposal, Git1Proposal):
+            if proposal._stamp_gate is not _GIT1_STAMP_GATE:
+                raise Refusal("bad_stamp", "git/1 proposals must pass the bit/1 gate")
+            if not isinstance(prev, git1.Graph):
+                raise Refusal("bad_surface", "git/1 proposal requires a git/1 graph")
+            return cls._verify_git1(prev, proposal.delta)
         if proposal.kind not in KINDS:
             raise Refusal("bad_surface", f"unknown proposal kind {proposal.kind!r}")
         cls._validate_dah(prev)
@@ -558,6 +588,22 @@ class Critic:
             max_rank=nxt.max_rank(),
             next_dah=nxt,
             witness_json=guest_witness(observer_tag, prev, proposal.delta),
+        )
+
+    @classmethod
+    def _verify_git1(cls, previous: git1.Graph, delta: git1.Graph) -> Git1Verdict:
+        """Validate and join a versioned graph delta, returning the canonical 108-byte step."""
+        try:
+            step_bytes = git1.step(previous, delta)
+            joined = git1.join_validated(previous, delta)
+        except git1.Refusal as err:
+            raise Refusal(err.code, str(err)) from err
+        return Git1Verdict(
+            step=step_bytes,
+            previous_root=git1.root(previous),
+            delta_root=git1.root(delta),
+            root=git1.root(joined),
+            graph=joined,
         )
 
     @staticmethod
@@ -664,6 +710,56 @@ class Critic:
         expected.add_edge(Hyperedge(label="interact", sources=tuple(sorted(set(src_vids))), targets=(next_vid,), proof_hash=want_ph))
         if delta != expected:
             raise Refusal("mismatch", "interact delta does not match replayed witness")
+
+
+class Git1Critic:
+    """Receiver for stamped git/1 deltas; challenges are single-use and outside graph roots."""
+
+    def __init__(self, minimum_bits: int = GIT1_MINIMUM_BITS, challenge_source=None):
+        if isinstance(minimum_bits, bool) or not 0 <= minimum_bits <= 255:
+            raise ValueError("minimum_bits must be a u8")
+        self.minimum_bits = minimum_bits
+        self.challenge_source = secrets.token_bytes if challenge_source is None else challenge_source
+        self.known_challenges: set[bytes] = set()
+        self.used_challenges: set[bytes] = set()
+
+    def issue_challenge(self) -> bytes:
+        challenge = self.challenge_source(32)
+        if not isinstance(challenge, bytes) or len(challenge) != 32:
+            raise Refusal("bad_stamp", "challenge source must return 32 bytes")
+        if challenge in self.known_challenges or challenge in self.used_challenges:
+            raise Refusal("stale_challenge")
+        self.known_challenges.add(challenge)
+        return challenge
+
+    def verify(self, previous: git1.Graph, proposal: Git1Proposal) -> Git1Verdict:
+        code = bit1.verify(
+            proposal.stamp,
+            self.minimum_bits,
+            self.known_challenges,
+            self.used_challenges,
+        )
+        if code is not None:
+            raise Refusal(code)
+        if (
+            not isinstance(proposal.challenge, bytes)
+            or len(proposal.challenge) != 32
+            or proposal.challenge not in self.known_challenges
+            or proposal.stamp["challenge"] != proposal.challenge.hex()
+        ):
+            raise Refusal("stale_challenge")
+        if (
+            proposal.stamp["scope"] != GIT1_SCOPE
+            or proposal.stamp["payload"] != git1.root(proposal.delta).hex()
+        ):
+            raise Refusal("stamp_mismatch")
+        admitted = Git1Proposal(
+            delta=proposal.delta,
+            stamp=proposal.stamp,
+            challenge=proposal.challenge,
+            _stamp_gate=_GIT1_STAMP_GATE,
+        )
+        return Critic.verify(previous, admitted)
 
 
 def play(
@@ -807,6 +903,133 @@ def head(text: str) -> str:
     return parse(text)[2]
 
 
+def _git1_graph_to_json(graph: git1.Graph) -> dict:
+    return {
+        "edges": [
+            {
+                "eid": edge.eid().hex(),
+                "label": edge.label,
+                "proof": edge.proof.hex(),
+                "src": [{"rank": ref.rank, "vid": ref.vid.hex()} for ref in edge.src],
+                "tgt": [{"rank": ref.rank, "vid": ref.vid.hex()} for ref in edge.tgt],
+            }
+            for edge in sorted(graph.edges, key=lambda item: item.eid())
+        ],
+        "vertices": [
+            {
+                "id": vertex.id,
+                "payload": vertex.payload.hex(),
+                "rank": vertex.rank,
+                "vid": vertex.vid().hex(),
+            }
+            for vertex in sorted(graph.vertices, key=lambda item: item.vid())
+        ],
+    }
+
+
+def git1_record(previous: git1.Graph, delta: git1.Graph, stamp: dict[str, str | int]) -> str:
+    verdict = Critic._verify_git1(previous, delta)
+    data = {
+        "base": _git1_graph_to_json(previous),
+        "delta": _git1_graph_to_json(delta),
+        "delta_root": verdict.delta_root.hex(),
+        "format": GIT1_FORMAT,
+        "previous_root": verdict.previous_root.hex(),
+        "root": verdict.root.hex(),
+        "stamp": stamp,
+        "step": verdict.step.hex(),
+    }
+    return json.dumps(data, indent=2, sort_keys=True) + "\n"
+
+
+def _git1_graph_from_json(value: object) -> git1.Graph:
+    if not isinstance(value, dict) or set(value) != {"vertices", "edges"}:
+        raise Refusal("bad_surface", "graph shape")
+    if not isinstance(value["vertices"], list) or not isinstance(value["edges"], list):
+        raise Refusal("bad_surface", "graph arrays")
+    try:
+        vertices = []
+        for item in value["vertices"]:
+            if not isinstance(item, dict) or set(item) != {"id", "payload", "rank", "vid"}:
+                raise Refusal("bad_surface", "vertex shape")
+            vertex = git1.Vertex(item["id"], item["rank"], bytes.fromhex(item["payload"]))
+            if vertex.vid().hex() != item["vid"]:
+                raise Refusal("bad_surface", "vertex id mismatch")
+            vertices.append(vertex)
+        edges = []
+        for item in value["edges"]:
+            if not isinstance(item, dict) or set(item) != {"eid", "label", "proof", "src", "tgt"}:
+                raise Refusal("bad_surface", "edge shape")
+            refs = []
+            for name in ("src", "tgt"):
+                if not isinstance(item[name], list):
+                    raise Refusal("bad_surface", "edge references")
+                refs.append(
+                    tuple(git1.Ref(bytes.fromhex(ref["vid"]), ref["rank"]) for ref in item[name])
+                )
+            edge = git1.Edge(item["label"], refs[0], refs[1], bytes.fromhex(item["proof"]))
+            if edge.eid().hex() != item["eid"]:
+                raise Refusal("bad_surface", "edge id mismatch")
+            edges.append(edge)
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
+        raise Refusal("bad_surface", f"malformed git/1 graph: {err}") from err
+    vertex_ids = [vertex.vid() for vertex in vertices]
+    edge_ids = [edge.eid() for edge in edges]
+    if vertex_ids != sorted(set(vertex_ids)) or edge_ids != sorted(set(edge_ids)):
+        raise Refusal("bad_surface", "graph entries are not strictly sorted")
+    graph = git1.Graph(tuple(vertices), tuple(edges))
+    if value != _git1_graph_to_json(graph):
+        raise Refusal("bad_surface", "graph is not canonical")
+    return graph
+
+
+def parse_git1_record(text: str) -> tuple[git1.Graph, git1.Graph, dict, bytes, dict]:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as err:
+        raise Refusal("bad_surface", f"invalid git/1 JSON: {err}") from err
+    required = {
+        "base",
+        "delta",
+        "delta_root",
+        "format",
+        "previous_root",
+        "root",
+        "stamp",
+        "step",
+    }
+    if not isinstance(data, dict) or set(data) != required or data["format"] != GIT1_FORMAT:
+        raise Refusal("bad_surface", "record shape or format")
+    if json.dumps(data, indent=2, sort_keys=True) + "\n" != text:
+        raise Refusal("bad_surface", "record is not canonical JSON")
+    base = _git1_graph_from_json(data["base"])
+    delta = _git1_graph_from_json(data["delta"])
+    stamp = data["stamp"]
+    if not isinstance(stamp, dict):
+        raise Refusal("bad_stamp")
+    try:
+        challenge = bytes.fromhex(stamp["challenge"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise Refusal("bad_stamp") from err
+    return base, delta, stamp, challenge, data
+
+
+def verify_git1_record(text: str) -> Git1Verdict:
+    previous, delta, stamp, challenge, data = parse_git1_record(text)
+    critic = Git1Critic(challenge_source=lambda _size: challenge)
+    issued = critic.issue_challenge()
+    verdict = critic.verify(previous, Git1Proposal(delta, stamp, issued))
+    expected = {
+        "delta_root": verdict.delta_root.hex(),
+        "previous_root": verdict.previous_root.hex(),
+        "root": verdict.root.hex(),
+        "step": verdict.step.hex(),
+    }
+    if any(data[key] != value for key, value in expected.items()):
+        raise Refusal("bad_head", "git/1 roots or step do not replay")
+    return verdict
+
+
 # --- CLI ---------------------------------------------------------------------------------------------
 
 
@@ -816,11 +1039,16 @@ def main(argv=None) -> int:
     sub.add_parser("head", help="check a surface1 record and print its %dah root").add_argument("surface")
     v = sub.add_parser("check", help="check a surface1 record; print root, vertices, edges, rounds")
     v.add_argument("surface")
+    g = sub.add_parser("verify", help="verify a stamped git/1 surface record")
+    g.add_argument("surface")
     a = ap.parse_args(argv)
     try:
         text = Path(a.surface).read_bytes().decode("ascii")
         if a.cmd == "head":
             print(head(text))
+        elif a.cmd == "verify":
+            verdict = verify_git1_record(text)
+            print(f"git/1 {verdict.root.hex()} step {verdict.step.hex()}")
         else:
             dah, rounds, r, mr = parse(text)
             admitted = sum(1 for _, vd, _ in rounds if vd == "admitted")
