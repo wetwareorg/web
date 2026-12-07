@@ -93,8 +93,9 @@ def luma_target(media):
 
 def load_target(path):
     """A target: the BT.601 luma of an RGB PNG (the sample task), or a uint8 grid + (d,) from an .npy file."""
-    if str(path).endswith(".png"):
-        return luma_target(web.read_png(path))
+    with open(path, "rb") as f:
+        if f.read(8) == b"\x89PNG\r\n\x1a\n":
+            return luma_target(web.read_png(path))
     try:
         t = np.load(path, allow_pickle=False)
     except (OSError, ValueError, EOFError) as err:

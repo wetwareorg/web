@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import io
 import json
@@ -176,6 +177,19 @@ class Refusals(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
+    def test_png_target_by_magic(self):
+        with tempfile.TemporaryDirectory() as d:
+            q = Path(d, "SRC.PNG")
+            q.write_bytes(path("samples/coffee-64.png").read_bytes())
+            want = compose.luma_target(web.read_png(path("samples/coffee-64.png")))
+            self.assertEqual(compose.load_target(q).tobytes(), want.tobytes())
+
+    def test_unknown_critic_flag(self):
+        for fn, argv in [(compose.main, ["grow", "x.png", "x.web", "--critic", "psnr"]), (trace.main, ["run", "t", "x.png", "x.web", "--critic", "psnr"])]:
+            with redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(fn(argv), 1)
+            self.assertIn("unknown_critic", err.getvalue())
+
     def test_verify_with_npy_targets(self):
         with tempfile.TemporaryDirectory() as d:
             ts = []
