@@ -24,14 +24,54 @@ TAG = b"kline1"
 MAX_STEPS = 8
 RECALL = 2  # a K-line is recalled once it raised utility on this many different targets
 FIT = {"hidden": 16, "omega0": 30, "steps": 3000, "seed": 0}  # a fitted curve stage, `fit_curve`
+VIEW_SIZE = 16  # a trace1 view is VIEW_SIZE x VIEW_SIZE cells (§19)
 
 
-def utility(levels, target):
-    """PSNR (§6) of a deep net's last interface against a target of the same shape; None if not comparable."""
+def psnr_2dp(levels, target):
+    """PSNR (§6) to 2 decimals: the default critic's utility."""
+    return round(web.psnr(levels, target), 2)
+
+
+def inv_mae_2dp(levels, target):
+    """255.00 - mean absolute error, to 2 decimals, rounded half to even in integers: no floating point is read."""
+    d = np.abs(np.asarray(levels, np.int64) - np.asarray(target, np.int64))
+    s, n = int(d.sum()), d.size
+    q, r = divmod(100 * s, n)
+    q += 2 * r > n or (2 * r == n and q % 2 == 1)
+    return (25500 - q) / 100
+
+
+def program(name):
+    """A critic's program text; its sha256 is the critic id (§17, §19)."""
+    return f"trace1-critic/1 recall={RECALL} uses=replayed utility={name} rises=strict size={VIEW_SIZE}"
+
+
+UTILITIES = {"psnr-2dp": psnr_2dp, "inv-mae-2dp": inv_mae_2dp}  # the closed critic registry
+CRITICS = {hashlib.sha256(program(n).encode("ascii")).hexdigest(): n for n in UTILITIES}
+DEFAULT_CRITIC = next(c for c, n in CRITICS.items() if n == "psnr-2dp")
+
+
+def critic_id(name):
+    """The id of a registered critic by name, or unknown_critic."""
+    for c, n in CRITICS.items():
+        if n == name:
+            return c
+    raise web.Refusal("unknown_critic", f"{name}: the registry is {', '.join(UTILITIES)}")
+
+
+def known(critic):
+    if critic not in CRITICS:
+        raise web.Refusal("unknown_critic", f"{critic} is not a pinned critic id")
+    return critic
+
+
+def utility(levels, target, critic=DEFAULT_CRITIC):
+    """The critic's utility of a deep net's last interface against a target of the same shape; None if not comparable."""
+    fn = UTILITIES[CRITICS[known(critic)]]
     levels, target = np.asarray(levels), np.asarray(target)
     if levels.shape != target.shape:
         return None
-    return round(web.psnr(levels, target), 2)
+    return fn(levels, target)
 
 
 def rises(after, before):
@@ -49,6 +89,20 @@ def luma_target(media):
     q, r = np.divmod(n, 1000)
     q += (r > 500) | ((r == 500) & (q % 2 == 1))
     return q.astype(np.uint8)[..., None]
+
+
+def load_target(path):
+    """A target: the BT.601 luma of an RGB PNG (the sample task), or a uint8 grid + (d,) from an .npy file."""
+    with open(path, "rb") as f:
+        if f.read(8) == b"\x89PNG\r\n\x1a\n":
+            return luma_target(web.read_png(path))
+    try:
+        t = np.load(path, allow_pickle=False)
+    except (OSError, ValueError, EOFError) as err:
+        raise web.Refusal("shape_mismatch", f"{path} is not a uint8 npy grid") from err
+    if not isinstance(t, np.ndarray) or t.dtype != np.uint8 or not 2 <= t.ndim <= 4 or t.shape[-1] not in (1, 3):
+        raise web.Refusal("shape_mismatch", f"{path}: a target is uint8 grid + (1,) or (3,)")
+    return t
 
 
 def curve_table(levels, target):
@@ -82,7 +136,7 @@ def last(blobs):
     return deep.compose(blobs)[-1]
 
 
-def grow(blobs, target, klines=(), library=(), fit=True, max_steps=MAX_STEPS):
+def grow(blobs, target, klines=(), library=(), fit=True, max_steps=MAX_STEPS, critic=DEFAULT_CRITIC):
     """Induction: extend the deep net `blobs` one step at a time while its utility against `target` rises.
 
     Each step tries, in order, every recalled K-line (a list of stage blobs) whose first stage fits the interface,
@@ -92,7 +146,7 @@ def grow(blobs, target, klines=(), library=(), fit=True, max_steps=MAX_STEPS):
     """
     target = np.asarray(target, np.uint8)
     blobs, added = list(blobs), []
-    trace = [("start", utility(last(blobs), target))]
+    trace = [("start", utility(last(blobs), target, critic))]
     for _ in range(max_steps):
         d = deep.compose(blobs)[-1].shape[-1]
         if len(blobs) >= deep.MAX_STAGES:
@@ -107,7 +161,7 @@ def grow(blobs, target, klines=(), library=(), fit=True, max_steps=MAX_STEPS):
                 stages = [fit_curve(last(blobs), target)]
             if len(blobs) + len(stages) > deep.MAX_STAGES:
                 continue
-            u = utility(last(blobs + stages), target)
+            u = utility(last(blobs + stages), target, critic)
             if u is not None and (best is None or u > best[2]):
                 best = (source, stages, u)
         if best is None or not rises(best[2], trace[-1][1]):
@@ -142,7 +196,7 @@ def unfmt(v):
     return None if v == "none" else float(v)
 
 
-def use(inputs, stages, target):
+def use(inputs, stages, target, critic=DEFAULT_CRITIC):
     """One use of a K-line on a deep net: (deep head of inputs + stages, sha256 of the target, the utilities).
 
     The utilities are those of the inputs, then of each prefix of the stages, so a use shows every step it took.
@@ -151,7 +205,7 @@ def use(inputs, stages, target):
     dh = deep.record(full).rsplit(" ", 1)[1].strip()
     t = np.ascontiguousarray(target, np.uint8)
     outs = deep.compose(full)[len(inputs) - 1 :]
-    return dh, hashlib.sha256(t.tobytes()).hexdigest(), [utility(o, t) for o in outs]
+    return dh, hashlib.sha256(t.tobytes()).hexdigest(), [utility(o, t, critic) for o in outs]
 
 
 def supports(us):
@@ -159,8 +213,11 @@ def supports(us):
     return all(rises(a, b) for b, a in zip(us, us[1:]))
 
 
-def record(stages, uses):
-    """The kline1 text: header, one line per stage, the head, then one line per use."""
+def record(stages, uses, critic=DEFAULT_CRITIC):
+    """The kline1 text: header, one line per stage, the head, then one line per use.
+
+    The header names the critic only when it is not the default, so a default record has one byte form."""
+    known(critic)
     ws = [web.unpack(s) for s in stages]
     if not 1 <= len(ws) <= deep.MAX_STAGES:
         raise web.Refusal("bad_stage", f"{len(ws)} stages, 1-{deep.MAX_STAGES}")
@@ -170,7 +227,8 @@ def record(stages, uses):
     for i in range(1, len(ws)):
         if ws[i]["grid"] != (deep.LEVELS,) * ws[i - 1]["d_out"]:
             raise web.Refusal("bad_stage", f"stage {i} does not read the interface of stage {i - 1}")
-    lines = [f"%kline1 stages={len(ws)} in={d_in} out={ws[-1]['d_out']} uses={len(uses)}"]
+    tail = "" if critic == DEFAULT_CRITIC else f" critic={critic}"
+    lines = [f"%kline1 stages={len(ws)} in={d_in} out={ws[-1]['d_out']} uses={len(uses)}{tail}"]
     lines += [f"%stage {i} web={web.root(s)} d={w['d_out']}" for i, (s, w) in enumerate(zip(stages, ws))]
     lines.append("%head " + head(stages))
     for j, (dh, t, us) in enumerate(uses):
@@ -185,9 +243,11 @@ def parse(text):
     if not text.endswith("\n") or "\r" in text:
         raise web.Refusal("bad_kline", "lines must end with LF")
     lines = text[:-1].split("\n")
-    m = re.fullmatch(r"%kline1 stages=(\d+) in=([13]) out=([13]) uses=(\d+)", lines[0])
-    if not m:
+    m = re.fullmatch(r"%kline1 stages=(\d+) in=([13]) out=([13]) uses=(\d+)(?: critic=([0-9a-f]{64}))?", lines[0])
+    if not m or m[5] == DEFAULT_CRITIC:
         raise web.Refusal("bad_kline", "header")
+    if m[5]:
+        known(m[5])
     n, u = int(m[1]), int(m[4])
     if not 1 <= n <= deep.MAX_STAGES or len(lines) != 1 + n + 1 + u:
         raise web.Refusal("bad_kline", "stage or use count")
@@ -209,6 +269,13 @@ def parse(text):
     if int(m[3]) != stages[-1][1]:
         raise web.Refusal("bad_kline", "out is not the last stage's d")
     return stages, h[1], uses
+
+
+def critic_of(text):
+    """The critic a kline1 record is scored by: the header's, else the default."""
+    parse(text)
+    m = re.match(r"%kline1 [^\n]* critic=([0-9a-f]{64})\n", text)
+    return m[1] if m else DEFAULT_CRITIC
 
 
 def check_head(text):
@@ -236,7 +303,8 @@ def verify(text, stages, uses):
     for i, ((r, _), s) in enumerate(zip(named, stages)):
         if web.root(s) != r:
             raise web.Refusal("root_mismatch", f"stage {i} is {web.root(s)}")
-    replay = record(stages, [use(i, stages, t) for i, t in uses])
+    critic = critic_of(text)
+    replay = record(stages, [use(i, stages, t, critic) for i, t in uses], critic)
     if replay != text:
         bad = next(i for i, (x, y) in enumerate(zip(text.split("\n"), replay.split("\n"))) if x != y)
         raise web.Refusal("mismatch", f"line {bad} does not replay")
@@ -253,31 +321,33 @@ def write(path, data):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="compose", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    g = sub.add_parser("grow", help="grow a deep net toward the BT.601 luma of an RGB PNG; print each kept step")
-    g.add_argument("png", help="the source whose luma is the target")
+    g = sub.add_parser("grow", help="grow a deep net toward a target; print each kept step")
+    g.add_argument("png", help="the target: an RGB PNG whose BT.601 luma is the target, or a uint8 .npy grid")
     g.add_argument("webs", nargs="+", help="the deep net to start from, first stage first")
     g.add_argument("--library", nargs="+", default=[], help="stage webs to try at each step")
     g.add_argument("--recall", nargs="+", action="append", default=[], metavar="KLINE STAGE", help="a kline1 file, then its stage webs; used only if recalled")
     g.add_argument("--no-fit", action="store_true", help="never fit a curve stage")
     g.add_argument("--out", help="write each fitted stage as <out>.<i>.web")
+    g.add_argument("--critic", default="psnr-2dp", help="the pinned critic that scores each step")
     v = sub.add_parser("verify", help="replay a kline1 record against its stages and uses; print the head")
     v.add_argument("kline")
     v.add_argument("--stages", nargs="+", required=True)
-    v.add_argument("--use", nargs="+", action="append", default=[], metavar="PNG WEB", help="a use, in order: the PNG whose luma is the target, then the input webs")
+    v.add_argument("--use", nargs="+", action="append", default=[], metavar="TARGET WEB", help="a use, in order: the target (a PNG whose luma is the target, or a uint8 .npy grid), then the input webs")
     sub.add_parser("head", help="check the chain only, without the webs; print the head").add_argument("kline")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "grow":
-            target = luma_target(web.read_png(a.png))
+            critic = critic_id(a.critic)
+            target = load_target(a.png)
             lib = [Path(p).read_bytes() for p in a.library]
             klines = []
             for k, *ss in a.recall:
                 text, stages = Path(k).read_bytes().decode("ascii"), [Path(p).read_bytes() for p in ss]
                 if check_head(text) != head(stages):
                     raise web.Refusal("root_mismatch", f"{k} does not name these stages")
-                if recalled(text):
+                if recalled(text) and critic_of(text) == critic:
                     klines.append(stages)
-            added, trace = grow([Path(p).read_bytes() for p in a.webs], target, klines, lib, fit=not a.no_fit)
+            added, trace = grow([Path(p).read_bytes() for p in a.webs], target, klines, lib, fit=not a.no_fit, critic=critic)
             known = {web.root(s) for s in lib} | {web.root(s) for k in klines for s in k}
             for i, s in enumerate(added):
                 if a.out and web.root(s) not in known:
@@ -288,7 +358,7 @@ def main(argv=None):
                 print("kline", head(added))
         elif a.cmd == "verify":
             stages = [Path(p).read_bytes() for p in a.stages]
-            uses = [([Path(p).read_bytes() for p in u[1:]], luma_target(web.read_png(u[0]))) for u in a.use]
+            uses = [([Path(p).read_bytes() for p in u[1:]], load_target(u[0])) for u in a.use]
             print(verify(Path(a.kline).read_bytes().decode("ascii"), stages, uses))
         else:
             print(check_head(Path(a.kline).read_bytes().decode("ascii")))

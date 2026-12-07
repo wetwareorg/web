@@ -33,14 +33,14 @@ This file is the stack's K-line register. A line is listed only when the same mo
 |---|---|---|---|
 | K1 | Refuse, never guess | contract §5 codes, `ref/dna.py unpool`, tesseract §8 refusals, bases `Refusal` | web #3, tesseract #1, bases #4 |
 | K2 | The verdict is computed, never authored | contract §12 D16, popper `skills/refute-experiment.md`, tesseract `reason.md` 5 | web #3, popper #1, tesseract #3 |
-| K3 | Exact both ways, or declared a view | contract §9–§10, §14, tesseract `compose` | web #2, web #6, tesseract #1 |
+| K3 | Exact both ways, or declared a view | contract §9–§10, §14, §21, tesseract `compose` | web #2, web #6, tesseract #1 |
 | K4 | One root rule per object, no crossed names | §13 S2–S3, `dna.md`, `tensor.md` 4 | web #5, helix #5, tesseract #1 |
 | K5 | Replay is the rule; frames chain to a head | contract §12, bases `receipt`, popper traces, `reason.md` 2 | web #3, bases #3, popper #1, tesseract #3 |
 | K6 | The machine is data | `tesseract.json` `machines`, `research.json` testbed and charter | tesseract #1, popper #1 |
 | K7 | Pin a neighbour, never vendor it | `docs/pin-sources.md` in each repository | tesseract #1, popper #1, #7, tulip #1 |
 | K8 | Read the chain at a finalized block | helix `docs/pin-references.md`, bases `solana/chain.ts` | helix #4, bases #4 |
 | K9 | A specbase has a fixed file shape | this repository's own shape | web #1, helix #1, tesseract #1, popper #1, tulip #1 |
-| K10 | A fixed critic recomputes every gain | contract §18 Critic, §19 critic, research §9 R13, helix `critic/guest` | web #13, research `graph-scaling-laws` §9, helix `critic/` |
+| K10 | A fixed critic recomputes every gain | contract §17 Critics, §18 Critic, §19 critic, research §9 R13, helix `critic/guest` | web #13, research `graph-scaling-laws` §9, helix `critic/` |
 
 ### K1 — Refuse, never guess
 

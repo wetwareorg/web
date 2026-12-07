@@ -25,9 +25,9 @@ import web  # noqa: E402
 
 TAG = b"trace1"
 STEP_TAG = b"step1"
-SIZE = 16  # every view in a trace is SIZE x SIZE cells
-CRITIC = f"trace1-critic/1 recall={compose.RECALL} uses=replayed utility=psnr-2dp rises=strict size={SIZE}"
-CRITIC_ID = hashlib.sha256(CRITIC.encode("ascii")).hexdigest()
+SIZE = compose.VIEW_SIZE  # every view in a trace is SIZE x SIZE cells
+CRITIC = compose.program("psnr-2dp")  # the default critic; compose.CRITICS is the closed registry
+CRITIC_ID = compose.DEFAULT_CRITIC
 REFUSALS = ("not_kline", "no_gain")
 H64 = r"[0-9a-f]{64}"
 U = r"(?:none|inf|\d+\.\d\d)"
@@ -88,25 +88,26 @@ def diff(cs, want):
 # --- the critic ------------------------------------------------------------------------------
 
 
-def steps(blobs, target):
+def steps(blobs, target, critic=CRITIC_ID):
     """[(web root, in root, out root, d, utility, step id, levels)] per step, every value recomputed."""
     outs = deep.compose(blobs)
     ins = [grid_root(web.unpack(blobs[0])["grid"])] + [deep.out_root(o) for o in outs[:-1]]
     rows = []
     for b, i, o in zip(blobs, ins, outs):
         w, out = web.root(b), deep.out_root(o)
-        rows.append((w, i, out, int(o.shape[-1]), compose.utility(o, target), step_id(w, i, out), o))
+        rows.append((w, i, out, int(o.shape[-1]), compose.utility(o, target, critic), step_id(w, i, out), o))
     return rows
 
 
-def judge(blobs, utilities, klines):
+def judge(blobs, utilities, klines, critic=CRITIC_ID):
     """The Type 2 commit rule: (head source, refusal). The steps after the first must each raise utility (no_gain)
     and must be the stages of a recalled K-line (not_kline). `klines` are recall witnesses [(kline1 text, uses)],
-    `uses` as `compose.verify` takes them: every K-line naming these steps must replay here, whatever its order."""
+    `uses` as `compose.verify` takes them: every K-line naming these steps must replay here, whatever its order.
+    Only a K-line scored by the trace's own critic counts."""
     if len(blobs) < 2 or not compose.supports(utilities):
         return None, "no_gain"
     want = compose.head(blobs[1:])
-    named = [(text, uses) for text, uses in klines if compose.check_head(text) == want]
+    named = [(text, uses) for text, uses in klines if compose.check_head(text) == want and compose.critic_of(text) == critic]
     for text, uses in named:
         compose.verify(text, blobs[1:], uses)
     if any(compose.recalled(text) for text, _ in named):
@@ -114,8 +115,9 @@ def judge(blobs, utilities, klines):
     return None, "not_kline"
 
 
-def record(blobs, target, klines=()):
+def record(blobs, target, klines=(), critic=CRITIC_ID):
     """The trace1 text: header, the target's picture, one committed block per step, then the commit line."""
+    compose.known(critic)
     if not 1 <= len(blobs) <= deep.MAX_STAGES:
         raise web.Refusal("bad_stage", f"{len(blobs)} stages, 1-{deep.MAX_STAGES}")
     target = np.ascontiguousarray(target, np.uint8)
@@ -123,9 +125,9 @@ def record(blobs, target, klines=()):
     if target.shape[:-1] != grid:
         raise web.Refusal("shape_mismatch", f"target grid {target.shape[:-1]}, steps on {grid}")
     t = hashlib.sha256(target.tobytes()).hexdigest()
-    rows = steps(blobs, target)
+    rows = steps(blobs, target, critic)
     want = cells(target)
-    lines = [f"%trace1 steps={len(rows)} grid={'x'.join(map(str, grid))} target={t} critic={CRITIC_ID}", f"%target size={SIZE}"]
+    lines = [f"%trace1 steps={len(rows)} grid={'x'.join(map(str, grid))} target={t} critic={critic}", f"%target size={SIZE}"]
     lines += picture(want)
     for n, (w, i, o, d, u, s, lv) in enumerate(rows):
         cs = cells(lv)
@@ -135,7 +137,7 @@ def record(blobs, target, klines=()):
         lines += picture(cs)
         lines.append(f"%diff changed={changed}/{SIZE * SIZE}")
         lines += frame
-    kline, refusal = judge(blobs, [u for *_, u, _, _ in rows], klines)
+    kline, refusal = judge(blobs, [u for *_, u, _, _ in rows], klines, critic)
     if refusal:
         lines.append(f"%trace none refused:{refusal}")
     else:
@@ -151,10 +153,11 @@ def parse(text):
     m = HEADER.fullmatch(lines[0])
     n = int(m[1]) if m else 0
     per = 1 + (1 + SIZE + 2) + 1 + (SIZE + 2)
+    if m:
+        compose.known(m[4])
     if (
         not m
         or not 1 <= n <= deep.MAX_STAGES
-        or m[4] != CRITIC_ID
         or len(lines) != 2 + SIZE + 2 + n * per + 1
         or lines[1] != f"%target size={SIZE}"
     ):
@@ -170,6 +173,12 @@ def parse(text):
     if not c:
         raise web.Refusal("bad_trace", "commit line")
     return m[3], out, ((c[1], c[2]) if c[1] else c[3])
+
+
+def critic_of(text):
+    """The critic id a trace1 record names, after parsing it."""
+    parse(text)
+    return HEADER.fullmatch(text.split("\n", 1)[0])[4]
 
 
 def head(text):
@@ -204,7 +213,7 @@ def verify(text, blobs, target, klines=()):
     for i, (r, b) in enumerate(zip(rows, blobs)):
         if web.root(b) != r[0]:
             raise web.Refusal("root_mismatch", f"step {i} is {web.root(b)}")
-    replay = record(blobs, target, klines)
+    replay = record(blobs, target, klines, critic_of(text))
     if replay != text:
         bad = next(i for i, (x, y) in enumerate(zip(text.split("\n"), replay.split("\n"))) if x != y)
         raise web.Refusal("mismatch", f"line {bad} does not replay")
@@ -214,14 +223,15 @@ def verify(text, blobs, target, klines=()):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="trace", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, hl in [("run", "write the trace1 record of webs, first step first, toward the BT.601 luma of a PNG"),
+    for name, hl in [("run", "write the trace1 record of webs, first step first, toward a target"),
                      ("verify", "replay a trace1 record; print its head, or the refusal it was committed with")]:
         p = sub.add_parser(name, help=hl)
         p.add_argument("trace")
-        p.add_argument("png", help="the source whose luma is the target")
+        p.add_argument("png", help="the target: an RGB PNG whose BT.601 luma is the target, or a uint8 .npy grid")
         p.add_argument("webs", nargs="+")
-        p.add_argument("--kline", nargs="+", action="append", default=[], metavar="KLINE PNG WEB",
-                       help="a kline1 record the critic may recall, then each of its uses: the PNG whose luma is the target and its input webs, comma-separated")
+        p.add_argument("--kline", nargs="+", action="append", default=[], metavar="KLINE TARGET WEB",
+                       help="a kline1 record the critic may recall, then each of its uses: its target (PNG or .npy) and its input webs, comma-separated")
+    sub.choices["run"].add_argument("--critic", default="psnr-2dp", help="the pinned critic")
     sub.add_parser("head", help="check step ids and the chain only, without the webs").add_argument("trace")
     a = ap.parse_args(argv)
     try:
@@ -230,16 +240,17 @@ def main(argv=None):
             hd = head(text)
             print(hd if hd else "refused:" + parse(text)[2])
             return 0
+        critic = compose.critic_id(a.critic) if a.cmd == "run" else None
         blobs = [Path(p).read_bytes() for p in a.webs]
-        target = compose.luma_target(web.read_png(a.png))
+        target = compose.load_target(a.png)
         klines = []
         for k, *us in a.kline:
             if len(us) % 2:
-                raise web.Refusal("bad_kline", f"{k}: uses come in PNG WEB pairs")
-            uses = [([Path(w).read_bytes() for w in ws.split(",")], compose.luma_target(web.read_png(png))) for png, ws in zip(us[::2], us[1::2])]
+                raise web.Refusal("bad_kline", f"{k}: uses come in TARGET WEB pairs")
+            uses = [([Path(w).read_bytes() for w in ws.split(",")], compose.load_target(t)) for t, ws in zip(us[::2], us[1::2])]
             klines.append((Path(k).read_bytes().decode("ascii"), uses))
         if a.cmd == "run":
-            text = record(blobs, target, klines)
+            text = record(blobs, target, klines, critic)
             compose.write(a.trace, text.encode("ascii"))
             hd = head(text)
         else:

@@ -14,7 +14,7 @@ A **web** is one piece of static media stored as the weights of a shallow neural
   "reads": ["DISCLAIMER", "web.json", "ooc/web.og"],
   "writes": [],
   "must": ["one canonical byte form", "decode is the only normative direction", "never rewrite a committed web", "match codes, not prose"],
-  "check": ["W1-W8", "D1-D4", "D6-D11", "D14-D16", "S1-S7", "T1-T4", "U1-U5", "C1-C5", "L1-L5", "Y1-Y6"]
+  "check": ["W1-W8", "D1-D4", "D6-D11", "D14-D16", "S1-S7", "T1-T4", "U1-U5", "C1-C5", "L1-L6", "Y1-Y6", "V1-V4"]
 }
 ```
 
@@ -27,6 +27,7 @@ A **web** is one piece of static media stored as the weights of a shallow neural
 - → [vary-cybernetics.md](vary-cybernetics.md)
 - → [../skills/encode-media.md](../skills/encode-media.md)
 - → [../skills/decode-web.md](../skills/decode-web.md)
+- → [../skills/project-view.md](../skills/project-view.md)
 - → [../systems/commit-web.md](../systems/commit-web.md)
 
 ## Composition
@@ -47,6 +48,7 @@ tensors = "ref/tensor.py"      # tmap1 maps §14; TensorFlow DataType codes; exa
 tune = "ref/tune.py"            # weight manipulation §15: training steps, state and adapter maps, LR rules
 deep = "ref/deep.py"            # deep1 composition §16: shallow webs into a deep net, interfaces hash-chained
 compose = "ref/compose.py"      # kline1 §17: composition functions recalled as K-lines, deep nets grown by induction
+project = "ref/project.py"      # declared views §21: numeric tensors projected onto uint8 grids, never read back
 ```
 
 ## Indications
@@ -59,7 +61,7 @@ compose = "ref/compose.py"      # kline1 §17: composition functions recalled as
 
 - Not lossless. A web approximates its source; only its own bytes are exact.
 - Not an assertion of rights. A root identifies bytes; it does not establish who created them or what rights apply.
-- Not video, audio or 3D yet. The format reserves ranks 1 and 3 (§2), but this prototype pins and checks only images (rank 2).
+- Not video, audio or 3D yet. The format reserves ranks 1 and 3 (§2), but this prototype pins and checks only images and declared views of numeric tensors (rank 2, §21).
 - Not a compressor that beats PNG at small sizes. The 64 × 64 sample web is 9,110 bytes; its PNG is 11,034 bytes and its raw pixels are 12,288 bytes.
 
 ## §0 Objects
@@ -201,6 +203,8 @@ Agents match on codes, never on message text.
 | `no_gain` | a Generator self-rewrite or targeted composition does not strictly raise utility (§18), or a trace has fewer than two steps or a step after the first that does not raise utility (§19) |
 | `bad_trace` | a trace1 record breaks the §19 grammar: header, critic id, step count, numbering, fields or commit line (§19) |
 | `not_kline` | a trace's steps after the first are not a recalled K-line among those offered, so its head is withheld (§19) |
+| `unknown_critic` | a kline1 or trace1 record, or a call, names a critic id or name outside the pinned registry (§17, §19) |
+| `bad_view` | a declared view's source is not a finite integer or floating-point tensor, its shape, rank or channels fall outside §21, its bounds are not canonical or not distinct, or a value lies outside them (§21) |
 | `no_gradients` | an optimizer step is asked for before any gradients were accumulated (§15) |
 
 ## §6 Fidelity
@@ -500,12 +504,12 @@ A **K-line** is a composition function over shallow webs: an ordered list of sta
 ```text { type: notebook.cell }
 K(D)          = D ++ (s_0 .. s_(m-1))                                # a deep net D, extended by the K-line's stages
 requires        grid(s_0) = (256,) * d(D),  grid(s_i) = (256,) * d(s_(i-1))
-utility(D, t) = round(psnr(deep(D), t), 2) if shapes agree, else none  # §6; none is below every number
+utility(D, t) = critic(deep(D), t) if shapes agree, else none        # the K-line's critic; none is below every number
 k_0 = sha256("kline1"),  k_(i+1) = sha256(k_i || root(s_i))           # raw 32-byte values; head = k_m
 use           = (deep head of K(D), sha256(t), utility of D and of each prefix of K(D) past D)
 supports(use) = every utility in the use is above the one before it
 recalled(K)   = supports holds for uses on at least 2 different targets
-record := "%kline1 stages=" m " in=" d(D) " out=" d(s_(m-1)) " uses=" u LF
+record := "%kline1 stages=" m " in=" d(D) " out=" d(s_(m-1)) " uses=" u [" critic=" id] LF   # id only if not the default
           ("%stage " i " web=" root(s_i) " d=" d(s_i) LF) * m
           "%head " k_m LF
           ("%use " j " deep=" deep-head " target=" sha256(t) " utility=" u_0 "," … "," u_m LF) * u   # u_i: none, inf, or 2 decimals
@@ -523,11 +527,12 @@ grow(D, t, klines, library):                                          # inductio
 
 - **Induction.** The base is a deep net (one web is one, §16). The step adds a K-line or a stage only when it raises the objective, the utility of the output deep net, so every deep net `grow` returns is better than its start at every step, and `grow` stops at the first step that would not help. The stages it added are a new K-line, which counts only once it is replicated.
 - **A fitted curve.** On a one-channel interface the stage that best maps levels to the target is the mean target at each level (least squares; levels never taken are interpolated). `fit_curve` fits a rank-1 web (`H = 16`, `omega0 = 30`, 3,000 steps, seed 0) to that table on the 256-level grid, so a fitted stage is an ordinary web. The fit is one valid fit, like `encode`: replay decodes the committed stage, never refits it.
+- **Critics.** A critic is one of a closed registry, named by `sha256(ascii(program))` with `program = "trace1-critic/1 recall=2 uses=replayed utility=" name " rises=strict size=16"`. `psnr-2dp` is `round(psnr(levels, t), 2)` (§6) and is the default: a record scored by it carries no `critic=` field, so every record written before the registry keeps its bytes, and a record naming the default is `bad_kline`. `inv-mae-2dp` is `255.00 - sum|levels - t| / n`, the mean rounded to 2 decimals half to even in integers, so it reads no floating point and replays bit for bit in any language; it is never negative and rises as the error falls. An id outside the registry is `unknown_critic`. Targets are any uint8 grid of the deep net's shape: the BT.601 luma of a source, or a declared view (§21).
 - **Replication is the recall rule.** A K-line's head names its stages, not its evidence, so the K-line keeps one name as uses accumulate. A use records the utility after every stage, so a stage that did not help shows. `grow` activates only recalled K-lines, the rule `docs/recall-klines.md` applies to the stack's own moves: a composition that worked on one target is a result, one that worked on two is a method.
 - **Content identity.** A K-line names stages by web root; the sequence root remains the content identifier for the exact sequence bytes (§13, S3). A K-line holds roots and utilities, never a base (S4).
 - **Refuse, never guess.** A record off the grammar is `bad_kline`, a head that is not the chain over its stage lines is `bad_head`, a stage that does not read the interface before it is `bad_stage`, a web that is not the stage it is named for is `root_mismatch`, and a use that does not replay is `mismatch`.
 - **A view.** A record is regenerated from its stages, inputs and targets and never read back into a web (§13, S5).
-- **Sample.** The task is the BT.601 luma of a source (`compose.luma_target`: `(299 R + 587 G + 114 B) / 1000` in integers, half to even, so the target is the same on every machine), on two pinned sources: the astronaut and a 64 × 64 crop of scikit-image's coffee (`web.json` `webs`). `samples/luma.kline` is the K-line of the hand-set stage `samples/luma.web` (§16): it raises both targets, to 32.47 and 34.93 dB, so it is recalled. `grow` on the astronaut adds that stage, then a fitted curve, `samples/astronaut-64.curve.web` (656 bytes), to 32.55 dB, and stops. `samples/astronaut-64.luma-curve.kline` is those two stages: on the coffee the astronaut's curve lowers 34.93 to 34.42 dB, so that K-line is not recalled. `grow` on the coffee with `luma.kline` recalled takes it as its first step, then fits the coffee's own curve to 35.15 dB.
+- **Sample.** The task is the BT.601 luma of a source (`compose.luma_target`: `(299 R + 587 G + 114 B) / 1000` in integers, half to even, so the target is the same on every machine), on two pinned sources: the astronaut and a 64 × 64 crop of scikit-image's coffee (`web.json` `webs`). `samples/luma.kline` is the K-line of the hand-set stage `samples/luma.web` (§16): it raises both targets, to 32.47 and 34.93 dB, so it is recalled. `grow` on the astronaut adds that stage, then a fitted curve, `samples/astronaut-64.curve.web` (656 bytes), to 32.55 dB, and stops. `samples/astronaut-64.luma-curve.kline` is those two stages: on the coffee the astronaut's curve lowers 34.93 to 34.42 dB, so that K-line is not recalled. `grow` on the coffee with `luma.kline` recalled takes it as its first step, then fits the coffee's own curve to 35.15 dB. Under `inv-mae-2dp`, `web.json` `engram` pins a non-image task: the input is the `-1,1` view web of a 32 × 32 turn-similarity matrix of a session (§21), the target its `maxmin` view. `samples/distance.kline` (the stage `samples/distance.web`, fitted to `255 - l`) raises both sessions, 159.23 to 237.97 and 158.95 to 245.98, so it is recalled; `samples/engram-a-32.distance-scale.kline` adds session a's own curve, which raises a to 249.07 but lowers b to 242.87, so it is not.
 
 | Id | Predicate |
 |---|---|
@@ -536,6 +541,7 @@ grow(D, t, klines, library):                                          # inductio
 | L3 | `grow` keeps a step only when utility rises, and every kept step's utility is above the step before it |
 | L4 | `grow` activates no K-line that is not recalled |
 | L5 | every refused record returns a §5 code and no head |
+| L6 | the critic registry is closed: the default record has no `critic=` field and its id and bytes are unchanged, every utility is recomputed by the named critic, `inv-mae-2dp` equals its exact rational definition, and an unknown id is `unknown_critic` |
 
 ## §18 Interaction surfaces `surface1`
 
@@ -584,7 +590,7 @@ r_(i+1)        = sha256(r_i || s_i)                       # the Type 2 chain
 commit(trace)  = r_n          if n >= 2, supports(u_0 .. u_n) and K(w_1 .. w_n) is recalled
                = refused:no_gain   if n < 2 or a step after the first does not raise utility
                = refused:not_kline otherwise
-critic         = sha256(ascii("trace1-critic/1 recall=2 uses=replayed utility=psnr-2dp rises=strict size=16"))
+critic         = sha256(ascii("trace1-critic/1 recall=2 uses=replayed utility=" name " rises=strict size=16"))   # §17 registry
 ```
 
 ```text { type: notebook.cell }
@@ -598,7 +604,7 @@ step    := "%step " i " web=" root " in=" in_i " out=" out_i " d=" d " utility="
 ```
 
 - **Steps are committed, traces are earned.** `s_i` depends only on the web and the interfaces it joins, never on the target or the trace around it, so one Type 1 step is the same hash in every trace that takes it. A refused trace keeps every step and its pictures; only its head is withheld.
-- **The critic is fixed and recomputes.** The verifier is pinned by `critic` in the header. It replays every stage, recomputes every utility and every view, checks each offered K-line's head, replays every one of its uses (a K-line is offered with the inputs and targets of its uses, so forged recall evidence is refused `mismatch`) and checks its recall, and accepts nothing the generator claims (research `graph-scaling-laws.md` §9 R13). A trace naming another critic is `bad_trace`.
+- **The critic is fixed and recomputes.** The verifier is pinned by `critic` in the header. It replays every stage, recomputes every utility and every view, checks each offered K-line's head, replays every one of its uses (a K-line is offered with the inputs and targets of its uses, so forged recall evidence is refused `mismatch`) and checks its recall, and accepts nothing the generator claims (research `graph-scaling-laws.md` §9 R13). A trace naming a critic outside the §17 registry is `unknown_critic`. Only a K-line scored by the trace's own critic is a recall witness.
 - **Type 1, then Type 2.** A step is the cheap check; a trace is the escalation, paid only when a recalled K-line says the escalation worked before (research §8 R8–R9). The kline named on a committed trace is the §17 head of steps 1..n.
 - **A view.** A trace holds roots, levels and counts, never bases (S4), and is never read back as data (S5).
 
@@ -609,7 +615,7 @@ step    := "%step " i " web=" root " in=" in_i " out=" out_i " d=" d " utility="
 | Y3 | a trace is committed if and only if it has at least two steps, every step after the first raises utility, and an offered K-line with head `K(w_1 .. w_n)` is recalled; a committed trace names that head |
 | Y4 | the head binds the target and every step id; changing either changes the head |
 | Y5 | a claimed utility, view, diff or verdict, in the trace or in an offered K-line's uses, that the critic does not recompute is refused `mismatch`; withdrawing the K-line that committed a trace makes its replay refuse |
-| Y6 | every malformed record is refused `bad_trace`, `bad_head`, `bad_stage`, `root_mismatch` or `shape_mismatch` |
+| Y6 | every malformed record is refused `bad_trace`, `bad_head`, `bad_stage`, `root_mismatch`, `shape_mismatch` or `unknown_critic` |
 
 ## §20 Port edges `port1`
 
@@ -631,6 +637,31 @@ out    = sha256(row_major_uint8(levels))
 | P2 | the receiver pin parses as canonical `web1` (`bad_weight` otherwise), hashes to `iface`, and exactly replays `out` via Q30 `exact_forward` |
 | P3 | joined edges match the receiver-declared `combine` and `iface`; `cat` and cone-scoped `max` are deterministic and edge-set union is associative, commutative, and idempotent |
 | P4 | missing pins, non-`web1` pins, hash mismatches, `max` cuts without a `trust_cone` or with untrusted `src` heads, `port1` collisions, conflicting modes, invalid heads, and multi-edge `none`/`id` cuts refuse using the catalog refusal codes |
+
+## §21 Declared views
+
+A **declared view** is a numeric tensor projected onto a uint8 grid, so a web can hold what is not an image: a signal, a matrix, a volume, or the geometry of a session. It is a view in the sense of §14: lossy by declaration, regenerated from its source and its descriptor, and never read back as the source tensor (K3). `ref/project.py` is the reference; the projection is normative, the fit is one valid fit.
+
+```text { type: notebook.cell }
+descriptor = "project-view/1 shape=" s_0 "x" … " d=" d " bounds=" ("minmax" | "maxmin" | A "," B) " quant=half-even"
+view id    = sha256(ascii(descriptor))
+grid       = shape if d = 1, shape[:-1] if d = 3 (last axis 3)     # rank 1-3, each axis 2-65535 (§2)
+(A, B)     = (min, max) for minmax, (max, min) for maxmin, else the pinned decimals, A != B
+level(x)   = round_half_even(255 (x - A) / (B - A))                 # exact rationals: x as its exact binary value
+levels     = uint8, row-major over grid + (d,);  levels root = sha256(levels)
+web        = one fit of the levels (§2); fidelity = psnr(exact_decode(web), levels)
+```
+
+- **Exact quantization.** Every element is read as the exact rational its integer or binary floating-point value denotes, and the level is rounded half to even in rationals, so a view is the same bytes on every machine. Nothing is coerced: NaN or infinity, a complex, boolean or object tensor, a rank or channel count outside the grammar, bounds that are not canonical decimals or are equal, a value outside pinned bounds, or a constant tensor under `minmax` is `bad_view`. `A > B` declares an inverted view: level 0 at `A`.
+- **An ordinary web.** The web of a view is a `web1` like any other: it packs canonically (W1), enciphers to DNA (§9), maps to a tensor map (§14), is the first stage of a deep net (§16), a port source (§20), and a LoRA base (§15). It is never a later stage, whose grid is 256 per channel.
+- **Pinned as data.** `web.json` `views` pins, for each view, the source path, sha256, dtype and shape, the descriptor and view id, the levels root, and the web's root, bytes, fit and fidelity, with `exact: false`. The sample is two synthetic sessions: 32 × 32 cosine-similarity matrices of 32 turns, viewed with `bounds=-1,1`.
+
+| Id | Predicate |
+|---|---|
+| V1 | every view in `web.json` `views` is regenerated from its pinned source and descriptor to its levels root, and its web hashes to its root and reproduces its PSNR against those levels |
+| V2 | a projection is byte-identical on every call and equals its exact rational definition, ties half to even |
+| V3 | every refused projection returns `bad_view` (or the §5 code of the web check) and writes nothing |
+| V4 | the web of a view is read by `ref/dna.py`, `ref/tensor.py`, `ref/deep.py`, `ref/port.py` and `ref/tune.py` without change |
 
 ## Citations
 
@@ -660,6 +691,8 @@ out    = sha256(row_major_uint8(levels))
 - `python ref/compose.py verify samples/luma.kline --stages samples/luma.web --use samples/astronaut-64.png samples/astronaut-64.web --use samples/coffee-64.png samples/coffee-64.web` refuses, or prints a head other than `web.json` `klines` (§17).
 - `python ref/tune.py merge samples/astronaut-64.web samples/astronaut-64.r8.adapter.tmap out.web` writes a web whose root is not `web.json` `tune` `merged` (§15).
 - `python ref/surface.py head samples/astronaut-64.surface.txt` refuses, or prints a `dah_root` other than `web.json` `surfaces` (§18).
+- `python ref/project.py check samples/engram-a-32.npy samples/engram-a-32.web --bounds=-1,1` refuses, or prints a view id, levels root or web root other than `web.json` `views` (§21).
+- `python ref/compose.py verify samples/distance.kline` with the `engram` uses refuses, or `samples/engram-a-32.distance-scale.trace` is committed (§17, §19).
 - `python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png samples/astronaut-64.web samples/luma.web --kline samples/luma.kline samples/astronaut-64.png samples/astronaut-64.web samples/coffee-64.png samples/coffee-64.web` refuses, or prints a head other than `web.json` `traces`; or the luma+curve trace is committed (§19).
 
 ## Licence

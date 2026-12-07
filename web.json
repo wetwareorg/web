@@ -239,5 +239,215 @@
         "refused": "not_kline"
       }
     ]
+  },
+  "views": {
+    "format": "declared view",
+    "reference": "ref/project.py",
+    "spec": "docs/follow-agent-contract.md \u00a721",
+    "skill": "skills/project-view.md",
+    "exact": false,
+    "quant": "level = round_half_even(255 (x - A) / (B - A)) in exact rationals; bounds A,B pinned, or minmax/maxmin of the tensor",
+    "records": [
+      {
+        "name": "engram-a-32",
+        "source": {
+          "path": "samples/engram-a-32.npy",
+          "sha256": "49bb72fce3bee461283aa08fabe31658d4f0513bb9670c973a42b7e30f0e84bc",
+          "dtype": "float64",
+          "shape": [
+            32,
+            32
+          ],
+          "made": "cosine similarity of 32 unit 8-vectors, a drifting random walk with topic switches, numpy default_rng(0)"
+        },
+        "descriptor": "project-view/1 shape=32x32 d=1 bounds=-1,1 quant=half-even",
+        "view": "bc05fd8f52c360b3d803029074748d7dab7acd606f4179c86eb87ec8e9ac2508",
+        "grid": [
+          32,
+          32
+        ],
+        "d": 1,
+        "levels": "e1467920b7013d1ad5dd080fae85dbaa7c99e8332435b69a6605e50fd6e27e0d",
+        "web": {
+          "path": "samples/engram-a-32.web",
+          "root": "6ffff2c2bf6c23e234c094194a3b6a009619bd5fa07eba37f566809fafcf2279",
+          "bytes": 2386,
+          "hidden": 32,
+          "omega0": 30,
+          "steps": 3000,
+          "seed": 0,
+          "psnr": 31.32
+        }
+      },
+      {
+        "name": "engram-b-32",
+        "source": {
+          "path": "samples/engram-b-32.npy",
+          "sha256": "213eebae50499efe990e633341e5386dcf4e6160857c8e4d392d06bf56467087",
+          "dtype": "float64",
+          "shape": [
+            32,
+            32
+          ],
+          "made": "cosine similarity of 32 unit 8-vectors, a drifting random walk with topic switches, numpy default_rng(1)"
+        },
+        "descriptor": "project-view/1 shape=32x32 d=1 bounds=-1,1 quant=half-even",
+        "view": "bc05fd8f52c360b3d803029074748d7dab7acd606f4179c86eb87ec8e9ac2508",
+        "grid": [
+          32,
+          32
+        ],
+        "d": 1,
+        "levels": "b5af527ab3e1acdf97378288b906c7442d1c1010233af68efaf2f5e0bbf4ce9e",
+        "web": {
+          "path": "samples/engram-b-32.web",
+          "root": "cba3b2a82e2d7647b730dd84862f19976f82df4a1857244b946cd720b7b41701",
+          "bytes": 2386,
+          "hidden": 32,
+          "omega0": 30,
+          "steps": 3000,
+          "seed": 0,
+          "psnr": 30.84
+        }
+      }
+    ]
+  },
+  "engram": {
+    "format": "kline1 + trace1 on declared views",
+    "reference": "ref/compose.py, ref/trace.py",
+    "spec": "docs/follow-agent-contract.md \u00a717, \u00a719, \u00a721",
+    "critic": {
+      "id": "1b015f716524e9939d7b94cc3d8385a980811b5e351d92a69f3c5bd8862cb6ff",
+      "program": "trace1-critic/1 recall=2 uses=replayed utility=inv-mae-2dp rises=strict size=16",
+      "utility": "255.00 - sum|levels - target| / n, to 2 decimals, half to even in integers"
+    },
+    "task": "similarity to distance: input the -1,1 view web of each session, target its maxmin view (an inverted view, level 0 at the maximum)",
+    "target_view": "project-view/1 shape=32x32 d=1 bounds=maxmin quant=half-even",
+    "stages": [
+      {
+        "path": "samples/distance.web",
+        "root": "c08a66ae0d442ff4b0ab7cd631bca684a404e8beb04296bc88808655dffcc09a",
+        "bytes": 656,
+        "grid": [
+          256
+        ],
+        "d": 1,
+        "hidden": 16,
+        "omega0": 30,
+        "fit": "web.encode of the table 255 - l on the 256-level grid, 3000 steps, seed 0"
+      },
+      {
+        "path": "samples/engram-a-32.scale.web",
+        "root": "c6ad2f3078182f9a8e9fc1073402b2b4f8b1548bee318de12df094b26edce8c7",
+        "bytes": 656,
+        "grid": [
+          256
+        ],
+        "d": 1,
+        "hidden": 16,
+        "omega0": 30,
+        "fit": "ref/compose.py fit_curve: the mean target at each level of engram-a-32 + distance, 3000 steps, seed 0"
+      }
+    ],
+    "uses": [
+      {
+        "input": "samples/engram-a-32.web",
+        "source": "samples/engram-a-32.npy",
+        "target": "07fabfce1dd353f4f75178f743194f2d61864f5d0db94abb6232a00050f09e47"
+      },
+      {
+        "input": "samples/engram-b-32.web",
+        "source": "samples/engram-b-32.npy",
+        "target": "3c38fee47d724414e5ecc0a476cbc4259f8aa0b31ba848164f7906f6a745fc6d"
+      }
+    ],
+    "kline": [
+      {
+        "name": "distance",
+        "path": "samples/distance.kline",
+        "sha256": "ef70914e809776d8b5f00f2750e8b0ed022600da69289827178193dd86f28ec8",
+        "stages": [
+          "samples/distance.web"
+        ],
+        "head": "5c4ebdf72e20e249cafb27c5eece93059db1b4293942ef8d50d997ee5d16d53d",
+        "deep": [
+          "8fe1ba86d7f9de1db9090ef85736ea6c686a454160372a13a6aec2e893a1ba0e",
+          "a8deffc303d6271fab691118901fce857312db12a1c7d8f8b3b4476e86aa3c8d"
+        ],
+        "utility": [
+          [
+            159.23,
+            237.97
+          ],
+          [
+            158.95,
+            245.98
+          ]
+        ],
+        "recalled": true
+      },
+      {
+        "name": "engram-a-32-distance-scale",
+        "path": "samples/engram-a-32.distance-scale.kline",
+        "sha256": "94209af9aceca38754f955a13d80b055e07c357c4117ed742e83d763fdcb8358",
+        "stages": [
+          "samples/distance.web",
+          "samples/engram-a-32.scale.web"
+        ],
+        "head": "9dd5db278c9cf6c7b1945c075924158f088cf8c78aaf3cb80e0a446ccd2c3ec8",
+        "deep": [
+          "9a2a7ed81580285f35fc7e24e69e398ab00b7fdfe76f58c1717b7e07f04b919e",
+          "f4c5a30ec0d1a5b9daab541157484c8679ea1915864755539bffaf3fff12162f"
+        ],
+        "utility": [
+          [
+            159.23,
+            237.97,
+            249.07
+          ],
+          [
+            158.95,
+            245.98,
+            242.87
+          ]
+        ],
+        "recalled": false
+      }
+    ],
+    "traces": [
+      {
+        "name": "engram-a-32-distance",
+        "path": "samples/engram-a-32.distance.trace",
+        "sha256": "3ec45ef65f8f935de74c72952e820c4ac35354d551a4e6ed4f6a618417e98e90",
+        "steps": [
+          "samples/engram-a-32.web",
+          "samples/distance.web"
+        ],
+        "utility": [
+          159.23,
+          237.97
+        ],
+        "committed": true,
+        "trace_head": "faf0e262705062750c89d6ef8a2e4b35280391dfcfdac9c4086c66bbcaba8215",
+        "by": "distance"
+      },
+      {
+        "name": "engram-a-32-distance-scale",
+        "path": "samples/engram-a-32.distance-scale.trace",
+        "sha256": "660e7598771c3a313bb56f7cc29b879e87880e7dac42baeef107efbbce401a4d",
+        "steps": [
+          "samples/engram-a-32.web",
+          "samples/distance.web",
+          "samples/engram-a-32.scale.web"
+        ],
+        "utility": [
+          159.23,
+          237.97,
+          249.07
+        ],
+        "committed": false,
+        "refused": "not_kline"
+      }
+    ]
   }
 }

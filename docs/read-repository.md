@@ -41,6 +41,8 @@ Read `DISCLAIMER` before any node. Then take the first row that covers the task 
 | Split a sequence into oligos, or rebuild it from reads | contract §10 → `ref/dna.py pool`/`unpool` |
 | Build a deep net from webs, or check one | contract §16 → `ref/deep.py` |
 | Grow a deep net toward a target, or recall a composition that worked before | contract §17 → `ref/compose.py` |
+| Hold a numeric tensor (a signal, matrix or session geometry) as a web | contract §21 → `skills/project-view.md` |
+| Score a K-line or trace by a critic other than PSNR | contract §17 Critics → `ref/compose.py` |
 | Read a deep net as Type 1 steps and a Type 2 trace, or check whether a trace was earned | contract §19 → `ref/trace.py` |
 | Reason about a sequence in pictures, run an experiment, or check a print receipt | contract §12 → `ref/loop.py` |
 | Place a repository in the stack, or cross a repository boundary | `docs/organize-stack.md` → contract §13 |
