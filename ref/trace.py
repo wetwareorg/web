@@ -231,7 +231,7 @@ def main(argv=None):
         p.add_argument("webs", nargs="+")
         p.add_argument("--kline", nargs="+", action="append", default=[], metavar="KLINE TARGET WEB",
                        help="a kline1 record the critic may recall, then each of its uses: its target (PNG or .npy) and its input webs, comma-separated")
-    sub.choices["run"].add_argument("--critic", default="psnr-2dp", choices=list(compose.UTILITIES), help="the pinned critic")
+    sub.choices["run"].add_argument("--critic", default="psnr-2dp", help="the pinned critic")
     sub.add_parser("head", help="check step ids and the chain only, without the webs").add_argument("trace")
     a = ap.parse_args(argv)
     try:
@@ -240,6 +240,7 @@ def main(argv=None):
             hd = head(text)
             print(hd if hd else "refused:" + parse(text)[2])
             return 0
+        critic = compose.critic_id(a.critic) if a.cmd == "run" else None
         blobs = [Path(p).read_bytes() for p in a.webs]
         target = compose.load_target(a.png)
         klines = []
@@ -249,7 +250,7 @@ def main(argv=None):
             uses = [([Path(w).read_bytes() for w in ws.split(",")], compose.load_target(t)) for t, ws in zip(us[::2], us[1::2])]
             klines.append((Path(k).read_bytes().decode("ascii"), uses))
         if a.cmd == "run":
-            text = record(blobs, target, klines, compose.critic_id(a.critic))
+            text = record(blobs, target, klines, critic)
             compose.write(a.trace, text.encode("ascii"))
             hd = head(text)
         else:

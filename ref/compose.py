@@ -328,7 +328,7 @@ def main(argv=None):
     g.add_argument("--recall", nargs="+", action="append", default=[], metavar="KLINE STAGE", help="a kline1 file, then its stage webs; used only if recalled")
     g.add_argument("--no-fit", action="store_true", help="never fit a curve stage")
     g.add_argument("--out", help="write each fitted stage as <out>.<i>.web")
-    g.add_argument("--critic", default="psnr-2dp", choices=list(UTILITIES), help="the pinned critic that scores each step")
+    g.add_argument("--critic", default="psnr-2dp", help="the pinned critic that scores each step")
     v = sub.add_parser("verify", help="replay a kline1 record against its stages and uses; print the head")
     v.add_argument("kline")
     v.add_argument("--stages", nargs="+", required=True)
@@ -337,8 +337,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         if a.cmd == "grow":
-            target = load_target(a.png)
             critic = critic_id(a.critic)
+            target = load_target(a.png)
             lib = [Path(p).read_bytes() for p in a.library]
             klines = []
             for k, *ss in a.recall:
