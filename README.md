@@ -153,6 +153,20 @@ python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.
 python ref/trace.py head samples/astronaut-64.luma-curve.trace
 ```
 
+## Declared views and critics
+
+A declared view (contract §21, [`ref/project.py`](ref/project.py)) projects a numeric tensor onto a uint8 grid with exact rational arithmetic, half to even, so a web can hold a signal, a matrix or the geometry of a session. The view is lossy by declaration and never read back as the source. [`samples/engram-a-32.npy`](samples/engram-a-32.npy) is a 32 × 32 turn-similarity matrix; its view web is [`samples/engram-a-32.web`](samples/engram-a-32.web).
+
+K-lines and traces are scored by a critic from a closed registry (contract §17). PSNR stays the default, so the luma records keep their bytes; `inv-mae-2dp` is `255.00 - MAE` in integers. [`samples/distance.kline`](samples/distance.kline) maps similarity to distance on two sessions and is recalled; [`samples/engram-a-32.distance-scale.trace`](samples/engram-a-32.distance-scale.trace) is refused `not_kline`.
+
+```sh
+python ref/project.py check samples/engram-a-32.npy samples/engram-a-32.web --bounds=-1,1
+python ref/project.py grid samples/engram-a-32.npy /tmp/a.npy --bounds maxmin
+python ref/project.py grid samples/engram-b-32.npy /tmp/b.npy --bounds maxmin
+python ref/compose.py verify samples/distance.kline --stages samples/distance.web \
+  --use /tmp/a.npy samples/engram-a-32.web --use /tmp/b.npy samples/engram-b-32.web
+```
+
 ## What is in this repository
 
 | Path | What it covers |
@@ -169,11 +183,13 @@ python ref/trace.py head samples/astronaut-64.luma-curve.trace
 | [`docs/vary-cybernetics.md`](docs/vary-cybernetics.md) | Design notes on linking webs to deep nets and to living neurons (hypotheses only). |
 | [`skills/encode-media.md`](skills/encode-media.md) | Fitting a web to an image. |
 | [`skills/decode-web.md`](skills/decode-web.md) | Rebuilding an image and checking a web. |
+| [`skills/project-view.md`](skills/project-view.md) | Projecting a numeric tensor onto a declared view and fitting a web to it. |
 | [`systems/commit-web.md`](systems/commit-web.md) | Content-addressed web and surface receipts. |
 | [`ref/web.py`](ref/web.py) | The reference encoder and decoder (Python + numpy). |
 | [`ref/dna.py`](ref/dna.py) | The `dna1` cipher and `pool1` oligos: web ↔ synthetic DNA. |
 | [`ref/deep.py`](ref/deep.py) | The `deep1` composition: shallow webs into a deep net, interfaces hash-chained. |
 | [`ref/compose.py`](ref/compose.py) | The `kline1` K-lines: compositions recalled once they worked twice, deep nets grown by induction. |
+| [`ref/project.py`](ref/project.py) | Declared views: numeric tensors projected onto uint8 grids in exact arithmetic. |
 | [`ref/surface.py`](ref/surface.py) | Legacy `%og-dah/1` reader and versioned `git/1` receipts with `bit/1` stamps. |
 | [`ref/git1.py`](ref/git1.py) | Canonical BLAKE3 git/1 vertices, edges, graph roots, joins, and step commitments. |
 | [`ref/bit1.py`](ref/bit1.py) | Canonical bit/1 Hashcash stamps over fresh challenges. |
@@ -184,7 +200,7 @@ python ref/trace.py head samples/astronaut-64.luma-curve.trace
 
 ## Current status
 
-- Images only. The format reserves room for audio and video, but nothing checks them yet.
+- Images and declared views of numeric tensors. The format reserves room for audio and video, but nothing checks them yet.
 - `web.json` pins content roots and replayable receipts; no external state is required.
 - At 64 × 64 a web is smaller than raw pixels (12,288 bytes) and the PNG (11,034 bytes), but not by much. The point is the form, not compression.
 

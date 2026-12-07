@@ -21,6 +21,12 @@ jobs:
       - run: python ref/surface.py verify samples/astronaut-64.git1.txt
       - run: python ref/compose.py verify samples/luma.kline --stages samples/luma.web --use samples/astronaut-64.png samples/astronaut-64.web --use samples/coffee-64.png samples/coffee-64.web
       - run: python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png samples/astronaut-64.web samples/luma.web --kline samples/luma.kline samples/astronaut-64.png samples/astronaut-64.web samples/coffee-64.png samples/coffee-64.web
+      - run: python ref/project.py check samples/engram-a-32.npy samples/engram-a-32.web --bounds=-1,1 --root 6ffff2c2bf6c23e234c094194a3b6a009619bd5fa07eba37f566809fafcf2279
+      - run: |
+          python ref/project.py grid samples/engram-a-32.npy /tmp/engram-a.npy --bounds maxmin
+          python ref/project.py grid samples/engram-b-32.npy /tmp/engram-b.npy --bounds maxmin
+          python ref/compose.py verify samples/distance.kline --stages samples/distance.web --use /tmp/engram-a.npy samples/engram-a-32.web --use /tmp/engram-b.npy samples/engram-b-32.web
+          python ref/trace.py verify samples/engram-a-32.distance.trace /tmp/engram-a.npy samples/engram-a-32.web samples/distance.web --kline samples/distance.kline /tmp/engram-a.npy samples/engram-a-32.web /tmp/engram-b.npy samples/engram-b-32.web
       - run: python ref/tensor.py map web samples/astronaut-64.web /tmp/out.tmap && cmp /tmp/out.tmap samples/astronaut-64.web.tmap
       - name: Check non-normative Bend spike
         run: bash spikes/bend/ci.sh

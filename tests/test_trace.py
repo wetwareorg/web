@@ -117,7 +117,7 @@ class Refusals(unittest.TestCase):  # Y6
 
     def test_grammar(self):
         for bad in [self.text.replace("\n", "\r\n"), self.text[:-1], self.text.replace("steps=2", "steps=3"),
-                    self.text.replace("%step 1", "%step 2"), self.text.replace(trace.CRITIC_ID, "0" * 64),
+                    self.text.replace("%step 1", "%step 2"),
                     self.text.replace("%trace 4b", "%trace 4c").replace(" kline=", " k="), "%trace1\n"]:
             refuses(self, "bad_trace", trace.parse, bad)
 

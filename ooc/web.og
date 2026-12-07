@@ -1,11 +1,11 @@
 ::meta
 title: web route and file index
-version: 11
-updated: 2026-12-01
-domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|git1|bit1|reasoning-trace|type1-type2|media|content-addressed|dna-primitive|stack|tensor-map
+version: 12
+updated: 2026-12-07
+domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|git1|bit1|reasoning-trace|type1-type2|media|content-addressed|dna-primitive|stack|tensor-map|declared-view|critic-registry
 scope: all
 governs: docs/follow-agent-contract.md
-checksum: sha256:28b9acadd10d44e6cb2b1636398a266d99258e5359a2124da2325b303ab09038
+checksum: sha256:5ba2d7f5a7dbbe4ae3f2f157a3bc7b7433bb1c4cf61aa0e83cafc888aa26725c
 ::end
 
 ::schema
@@ -32,11 +32,12 @@ deep1 | system | all | 1.00 | composition, induction, shallow-to-deep, 256-level
 loop1 | system | all | 1.00 | pseudovisual-cot, think, hypothesis, act, observe, diff, changed-max, exact-views, vote-margins, hash-chain, print-receipt, D14-D16
 tune | system | all | 1.00 | tinker-api, trainer, forward-backward, optim-step, adamw, lora, adapter, merge, state, U1-U5
 tmap1 | system | all | 1.00 | tensor-map, .tmap, tensorflow-DataType, TensorProto, tensor-root, exact-or-view, T1-T4
-kline1 | system | all | 1.00 | k-line, composition-function, induction, grow, utility-psnr, recall-2-targets, kline-head, L1-L5
+kline1 | system | all | 1.00 | k-line, composition-function, induction, grow, critic-registry, psnr-2dp-default, inv-mae-2dp, recall-2-targets, kline-head, L1-L6
 surface1 | system | all | 1.00 | interaction-surface, dah-2, og-dah/1, join-semilattice, ox-112, generator-godel, critic-von-neumann, I1-I6
 git1 | system | all | 1.00 | catalog-git-1, merkle-crdt, graph-root, 108-byte-step, rank-check
 bit1 | system | all | 1.00 | catalog-bit-1, hashcash, fresh-challenge, edge-stamp
 trace1 | system | all | 1.00 | type1-step, type2-trace, step-id, trace-head, kline-gated, pinned-critic, recomputed-utility, view-and-diff, Y1-Y6
+view | system | all | 1.00 | declared-view, project-view/1, numeric-tensor, exact-rational, half-even, bounds, not-read-back, engram-sample, V1-V4
 klines | memory | all | 1.00 | k-line, minsky-1980, replicated, refuse-never-guess, computed-verdict, exact-or-view, one-root-rule, replay-normative, machine-is-data, pin-never-vendor, finalized-block, specbase-shape, fixed-critic, K1-K10
 stop | assertion | all | 1.00 | rendered, checked, sufficient
 ::end
@@ -302,7 +303,7 @@ Load docs/organize-stack.md. Only roots cross upward; only sequence files hold b
 
 ::node [id=kline1 type=system confidence=1.00 scope=all updated=2026-11-28]
 ::dense
-ref=ref/compose.py|K(D)=D++stages|k0=sha256(kline1)|k=sha256(k||web-root)|use=(deep-head,sha256(target),utility-per-prefix)|recalled=supports-on-2-targets|grow=keep-step-iff-utility-rises|sample=luma.kline(recalled)+astronaut-64.luma-curve.kline(not)|L1-L5
+ref=ref/compose.py|K(D)=D++stages|k0=sha256(kline1)|k=sha256(k||web-root)|use=(deep-head,sha256(target),utility-per-prefix)|recalled=supports-on-2-targets|grow=keep-step-iff-utility-rises|critic=closed-registry(psnr-2dp=default,no-field;inv-mae-2dp=255-mae-integer)|sample=luma.kline(recalled)+astronaut-64.luma-curve.kline(not)|engram=distance.kline(recalled)+engram-a-32.distance-scale.kline(not)|L1-L6
 ::end
 ::full
 Load docs/follow-agent-contract.md §17. samples/luma.kline is recalled (32.47, 34.93 dB); samples/astronaut-64.luma-curve.kline is not (coffee 34.93 -> 34.42 dB). Pins in web.json klines. A view, not a store.
@@ -320,7 +321,7 @@ Load docs/follow-agent-contract.md §17. samples/luma.kline is recalled (32.47, 
 
 ::node [id=trace1 type=system confidence=1.00 scope=all updated=2026-12-01]
 ::dense
-ref=ref/trace.py|step=sha256(step1||web||in||out)|r0=sha256(trace1||target)|r=sha256(r||step)|commit=n>=2&rises&recalled-kline|refuse=not_kline|no_gain|critic=pinned-sha256|views=16x16+diff|Y1-Y6
+ref=ref/trace.py|step=sha256(step1||web||in||out)|r0=sha256(trace1||target)|r=sha256(r||step)|commit=n>=2&rises&recalled-kline|refuse=not_kline|no_gain|critic=pinned-sha256-from-registry|unknown_critic|views=16x16+diff|Y1-Y6
 ::end
 ::full
 Load docs/follow-agent-contract.md §19. samples/astronaut-64.luma.trace is committed by samples/luma.kline; samples/astronaut-64.luma-curve.trace rises 32.47 -> 32.55 dB but is refused not_kline. Pins in web.json traces. A view, not a store.
@@ -399,6 +400,20 @@ Load docs/recall-klines.md. A line is listed only when two or more independent c
 ::end
 ::end
 
+::node [id=view type=system confidence=1.00 scope=all updated=2026-12-07]
+::dense
+ref=ref/project.py|skills/project-view.md|descriptor=project-view/1(shape,d,bounds,quant=half-even)|view-id=sha256(descriptor)|level=round-half-even(255(x-A)/(B-A))-exact-rationals|bounds=minmax|maxmin|A,B|web=ordinary-web1|exact=false|refuse=bad_view|V1-V4
+::end
+::full
+Load docs/follow-agent-contract.md §21. samples/engram-a-32.npy and samples/engram-b-32.npy are 32x32 turn-similarity matrices; their -1,1 views are fitted as samples/engram-*-32.web. Pins in web.json views. A view, never read back as the source.
+::end
+::edges
+->[:requires] contract
+->[:precedes] kline1
+->[:refuses] bad_view
+::end
+::end
+
 ::node [id=stop type=assertion confidence=1.00 scope=all updated=2026-11-26]
 ::dense
 render-written|check-passed|halt
@@ -419,5 +434,6 @@ v9=exact-decode-q30|loop1-changed-max|vote-margins|tune-node|graph-backlinks
 v10=surface1-uat-interaction-surfaces|og-dah/1|generator-godel-vs-critic-von-neumann|ox-112|I1-I6
 v11=trace1-type1-steps-type2-traces|kline-gated-head|pinned-critic|K10|Y1-Y6
 v12=content-addressed-git1-receipts|bit1-edge-stamps|sequence-root-not-authority
+v13=declared-views-project-view/1|critic-registry|inv-mae-2dp|engram-sample|V1-V4|L6
 ::end
 ::end
