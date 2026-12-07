@@ -132,6 +132,9 @@ class Refusals(unittest.TestCase):  # V3
         refuses(self, "root_mismatch", project.check, blob, grid, "0" * 64)
         refuses(self, "shape_mismatch", project.check, blob, grid[:16])
         refuses(self, "below_fidelity", project.check, blob, grid, None, 99.0)
+        p = web.psnr(web.exact_decode(blob), grid)
+        self.assertEqual(project.check(blob, grid, None, p)[2], round(p, 2))
+        refuses(self, "below_fidelity", project.check, blob, grid, None, p + 1e-9)
 
 
 class Readers(unittest.TestCase):  # V4: a view web is an ordinary web1

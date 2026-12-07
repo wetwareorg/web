@@ -124,10 +124,10 @@ def check(blob, grid, root=None, min_psnr=None):
     out = web.exact_decode(blob)
     if out.shape != grid.shape:
         raise web.Refusal("shape_mismatch", f"web decodes to {out.shape}, view is {grid.shape}")
-    q = round(web.psnr(out, grid), 2)
-    if min_psnr is not None and q < min_psnr:
-        raise web.Refusal("below_fidelity", f"{q:.2f} dB")
-    return r, len(blob), q
+    p = web.psnr(out, grid)
+    if min_psnr is not None and p < min_psnr:
+        raise web.Refusal("below_fidelity", f"{p:.4f} dB")
+    return r, len(blob), round(p, 2)
 
 
 def write(path, data):
