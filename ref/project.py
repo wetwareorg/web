@@ -85,7 +85,7 @@ def exact(a):
         raise bad(f"dtype {a.dtype}: needs integer or floating point")
     if a.dtype.kind == "f" and not np.isfinite(a).all():
         raise bad("NaN or infinite value")
-    return [Fraction(int(x)) for x in a.ravel()] if a.dtype.kind in "iu" else [Fraction(float(x)) for x in a.ravel()]
+    return [Fraction(int(x)) for x in a.ravel()] if a.dtype.kind in "iu" else [Fraction(*x.as_integer_ratio()) for x in a.ravel()]
 
 
 def project(a, d=1, bounds="minmax"):

@@ -71,6 +71,11 @@ class Samples(unittest.TestCase):  # V1, V2
 
 
 class Rule(unittest.TestCase):
+    @unittest.skipUnless(np.finfo(np.longdouble).nmant > 52, "longdouble is binary64 here")
+    def test_extended_precision_exact(self):
+        x = np.array([1, 1 + np.longdouble(2) ** -60, 1 + np.longdouble(2) ** -59], np.longdouble)
+        self.assertEqual(project.project(x).ravel().tolist(), [0, 128, 255])
+
     def test_half_even(self):
         g = project.project(np.array([0, 1, 3, 5, 510]), 1, "0,510")
         self.assertEqual(g.ravel().tolist(), [0, 0, 2, 2, 255])  # 0.5 -> 0, 1.5 -> 2, 2.5 -> 2
