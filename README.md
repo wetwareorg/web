@@ -29,6 +29,8 @@ python ref/deep.py verify samples/astronaut-64.luma.deep samples/astronaut-64.we
 python -m unittest discover -s tests
 ```
 
+The sample is a 64 × 64 photo of astronaut Eileen Collins (NASA, public domain).
+
 ## How a web is built
 
 | Step | What happens |

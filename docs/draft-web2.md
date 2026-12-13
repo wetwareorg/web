@@ -13,11 +13,11 @@ All integers are unsigned little-endian. `r` is grid rank, `H` the shared hidden
 | Offset | Size | Field | Draft value |
 |---|---:|---|---|
 | 0 | 4 | magic | ASCII `web2` |
-| 4 | 1 | activation | `1` = sine (web1); `2` = ReLU, `max(0,z)` |
+| 4 | 1 | activation | `1` = sine (web1); `2` = `relu1`, `clamp(z, 0, 1)` |
 | 5 | 1 | dtype | `1` = binary16 (web1); `2` = bfloat16; `3` = binary32; `4` = int8 with one binary16 scale per tensor (`w = q·s`) |
 | 6 | 1 | `L` | 1–8 hidden layers; web1 has `L = 2` |
 | 7 | 2 | `H` | 1–256 shared units in every hidden layer |
-| 9 | 2 | `omega0` | 1–255; scales only the first layer for sine, and is 1 for ReLU |
+| 9 | 2 | `omega0` | 1–255; scales only the first layer for sine, and must be 1 for `relu1` |
 | 11 | 1 | `r` | 1–3 |
 | 12 | 2·r | grid | each axis ≥ 2 |
 | 12+2r | 1 | `d` | 1–4 |
@@ -33,9 +33,9 @@ Store `W1, b1`, then `(Wk, bk)` for `k = 2..L`, then `Wout, bout`, each tensor r
 
 ## Exact decode
 
-Generalize the web1 §3 Q30 scheme layer by layer. Convert a weight to the integer `round_half_even(w·2^24)` and refuse `bad_weight` when `|w| ≥ 2^15`; binary16 `w·2^24` and int8 `q·s·2^24` are already exact integers. ReLU is `max(0,z)` in the integer domain.
+Generalize the web1 §3 Q30 scheme layer by layer. Convert a weight to the integer `round_half_even(w·2^24)` and refuse `bad_weight` when `|w| ≥ 2^15`; binary16 `w·2^24` and int8 `q·s·2^24` are already exact integers. Activation 2, `relu1`, computes `clamp(z, 0, 1)` as `min(max(0,z), 2^30)` in Q30.
 
-With `H ≤ 256`, Q30 activations multiplied by weights below `2^40` are split at bit 24 and summed over at most 256 terms, keeping each exact accumulation below `2^63`.
+This clamp keeps every hidden-layer activation in `[0, 2^30]`, so the bound holds at every layer. With `H ≤ 256`, Q30 activations multiplied by weights below `2^40` are split at bit 24 and summed over at most 256 terms, keeping each exact accumulation below `2^63`.
 
 ## Equivalence
 

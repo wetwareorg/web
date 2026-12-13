@@ -458,7 +458,9 @@ def main(argv=None):
         elif a.cmd == "decode":
             blob = Path(a.web).read_bytes()
             levels = exact_decode(blob) if a.exact else decode(blob)
-            if Path(a.out).suffix.lower() == ".png" and len(unpack(blob)["grid"]) == 2:
+            if Path(a.out).suffix.lower() == ".png":
+                if len(unpack(blob)["grid"]) != 2:
+                    raise Refusal("bad_media", "PNG output requires a rank-2 grid")
                 write_png(a.out, levels)
             else:
                 np.save(a.out, levels, allow_pickle=False)
