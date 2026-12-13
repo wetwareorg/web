@@ -222,7 +222,7 @@ def record(stages, uses, critic=DEFAULT_CRITIC):
     if not 1 <= len(ws) <= deep.MAX_STAGES:
         raise web.Refusal("bad_stage", f"{len(ws)} stages, 1-{deep.MAX_STAGES}")
     d_in = len(ws[0]["grid"])
-    if ws[0]["grid"] != (deep.LEVELS,) * d_in or d_in not in (1, 3):
+    if ws[0]["grid"] != (deep.LEVELS,) * d_in or not 1 <= d_in <= 3:
         raise web.Refusal("bad_stage", "a K-line's first stage reads an interface: its grid is 256 per channel")
     for i in range(1, len(ws)):
         if ws[i]["grid"] != (deep.LEVELS,) * ws[i - 1]["d_out"]:
@@ -243,7 +243,7 @@ def parse(text):
     if not text.endswith("\n") or "\r" in text:
         raise web.Refusal("bad_kline", "lines must end with LF")
     lines = text[:-1].split("\n")
-    m = re.fullmatch(r"%kline1 stages=(\d+) in=([13]) out=([13]) uses=(\d+)(?: critic=([0-9a-f]{64}))?", lines[0])
+    m = re.fullmatch(r"%kline1 stages=(\d+) in=([1-3]) out=([1-4]) uses=(\d+)(?: critic=([0-9a-f]{64}))?", lines[0])
     if not m or m[5] == DEFAULT_CRITIC:
         raise web.Refusal("bad_kline", "header")
     if m[5]:
@@ -253,7 +253,7 @@ def parse(text):
         raise web.Refusal("bad_kline", "stage or use count")
     stages = []
     for i, ln in enumerate(lines[1 : 1 + n]):
-        s = re.fullmatch(rf"%stage {i} web=([0-9a-f]{{64}}) d=([13])", ln)
+        s = re.fullmatch(rf"%stage {i} web=([0-9a-f]{{64}}) d=([1-4])", ln)
         if not s:
             raise web.Refusal("bad_kline", f"stage line {i}")
         stages.append((s[1], int(s[2])))

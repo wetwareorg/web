@@ -483,6 +483,7 @@ deep(w_0 .. w_n) = stage(w_n, deep(w_0 .. w_(n-1)))             # depth n + 1, b
 stage(w, L)     = levels(forward(w, AXIS[L]))  per grid point   # AXIS = the §3 axis of size 256: AXIS[l] = -1 + 2l/255
 requires          grid(w_i) = (256,) * d(w_(i-1)) for i >= 1    # a stage's input rank is the channel count before it
 out_i           = sha256(levels of stage i)                     # uint8, row-major over grid(w_0) + (d_i,)
+                                                                # d_i = 1, 2, 3 or 4
 h_0 = sha256("deep1"),  h_(i+1) = sha256(h_i || root(w_i) || out_i)   # raw 32-byte values; head = h_n
 record := "%deep1 stages=" n " grid=" grid(w_0) LF
           ("%stage " i " web=" root(w_i) " d=" d_i " out=" out_i LF) * n
@@ -506,6 +507,8 @@ record := "%deep1 stages=" n " grid=" grid(w_0) LF
 ## §17 K-lines `kline1`
 
 A **K-line** is a composition function over shallow webs: an ordered list of stage webs that, activated on any deep net whose last interface it reads, composes those stages after it (§16). It is Minsky's knowledge-line (`docs/recall-klines.md`): a handle that switches back on the set of agents, here stages, that solved a problem of this kind before. `ref/compose.py` is the reference; replay is normative.
+
+The header's input channel count is 1–3; each stage's output channel count is 1–4.
 
 ```text { type: notebook.cell }
 K(D)          = D ++ (s_0 .. s_(m-1))                                # a deep net D, extended by the K-line's stages
@@ -585,6 +588,8 @@ git1_step(G, Δ)           = "git1" || root(G) || root(Δ) || root(G ⊔ Δ) || 
 ## §19 Reasoning traces `trace1`
 
 `trace1` splits reasoning over webs in two (WET-151). A **Type 1 step** is one shallow web applied once to the interface before it, a §16 stage: a fast, typed judgement, committed by its own hash whatever happens next. A **Type 2 trace** is the induction over Type 1 steps, a §16 deep net, committed only if the steps after the first are a recalled K-line (§17) and every one of them raised utility. Every step is also a picture: its interface as a 16 × 16 view (§12) and a diff against the target's view, so a trace reads as a pseudovisual chain of thought over webs (WET-139). `ref/trace.py` is the reference; replay is normative.
+
+Each step's `d` is its web's output channel count, 1–4.
 
 ```text { type: notebook.cell }
 in_0           = sha256(ascii("grid=" R "x" C))           # the first step reads its own grid

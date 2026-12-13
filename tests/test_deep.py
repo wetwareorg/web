@@ -64,6 +64,12 @@ class Compose(unittest.TestCase):
     def test_depth_one_is_the_web(self):  # C1
         self.assertTrue(np.array_equal(deep.compose([self.web])[0], web.exact_decode(self.web)))
 
+    def test_four_channel_stage_record_verifies(self):
+        stage = web.pack((2, 3), 4, 2, 30, [np.zeros(s) for s in web.shapes(2, 4, 2)])
+        text = deep.record([stage])
+        self.assertIn(" d=4 ", text)
+        self.assertEqual(deep.verify(text, [stage]), deep.head(text))
+
     def test_step_reads_the_next_decode(self):  # C2
         small = web.pack((4, 4), 1, 1, 1, [np.zeros((2, 1)) + 0.01, np.zeros(1), np.ones((1, 1)), np.zeros(1), np.full((1, 1), 50.0), np.zeros(1)])
         prev = web.exact_decode(small)

@@ -159,6 +159,12 @@ class Refusals(unittest.TestCase):  # L5
     def setUp(self):
         self.text = path(KL["kline"][0]["path"]).read_text("ascii")
 
+    def test_two_channel_input_and_four_channel_stage_parse(self):
+        stage = web.pack((256, 256), 4, 1, 30, [np.zeros(s) for s in web.shapes(2, 4, 1)])
+        text = compose.record([stage], [])
+        self.assertTrue(text.startswith("%kline1 stages=1 in=2 out=4 uses=0\n"))
+        self.assertEqual(compose.parse(text)[0], [(web.root(stage), 4)])
+
     def test_grammar(self):
         for bad in [self.text.replace("\n", "\r\n"), self.text[:-1], self.text.replace("stages=1", "stages=2"),
                     self.text.replace("uses=2", "uses=3"), self.text.replace("%stage 0", "%stage 1"),
