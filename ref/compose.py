@@ -65,6 +65,81 @@ def known(critic):
     return critic
 
 
+def traj_inv_mae_2dp(pred_traj, target_traj):
+    """Exact integer trajectory utility: 255.00 - mean absolute error across all rollout steps, to 2dp."""
+    if not pred_traj or len(pred_traj) != len(target_traj):
+        return None
+    total_abs = 0
+    total_elems = 0
+    for pred, tgt in zip(pred_traj, target_traj):
+        p = np.asarray(pred, np.int64)
+        t = np.asarray(tgt, np.int64)
+        if p.shape != t.shape or p.size == 0:
+            return None
+        total_abs += int(np.abs(p - t).sum())
+        total_elems += p.size
+    q, r = divmod(100 * total_abs, total_elems)
+    q += 2 * r > total_elems or (2 * r == total_elems and q % 2 == 1)
+    return (25500 - q) / 100
+
+
+def world_program(name):
+    """A world1 trajectory critic's program text; its sha256 is the pinned critic id (K10)."""
+    return f"world1-critic/1 recall={RECALL} uses=replayed utility={name} rises=strict"
+
+
+WORLD_UTILITIES = {"traj-inv-mae-2dp": traj_inv_mae_2dp}
+WORLD_CRITICS = {hashlib.sha256(world_program(n).encode("ascii")).hexdigest(): n for n in WORLD_UTILITIES}
+DEFAULT_WORLD_CRITIC = next(c for c, n in WORLD_CRITICS.items() if n == "traj-inv-mae-2dp")
+
+
+def world_critic_id(name):
+    """The pinned id of a registered world1 trajectory critic, or unknown_critic."""
+    for c, n in WORLD_CRITICS.items():
+        if n == name:
+            return c
+    raise web.Refusal("unknown_critic", f"{name}: the world critic registry is {', '.join(WORLD_UTILITIES)}")
+
+
+def known_world_critic(critic):
+    if critic not in WORLD_CRITICS:
+        raise web.Refusal("unknown_critic", f"{critic} is not a pinned world1 critic id")
+    return critic
+
+
+def trajectory_recall(baseline_trajs, candidate_trajs, target_trajs, *, critic=DEFAULT_WORLD_CRITIC):
+    """Pinned kline1 trajectory-gain critic: recalls a kernel iff utility strictly rises on >= RECALL distinct trajectories (K2, K10)."""
+    fn = WORLD_UTILITIES[WORLD_CRITICS[known_world_critic(critic)]]
+    if not (len(baseline_trajs) == len(candidate_trajs) == len(target_trajs)):
+        raise web.Refusal("shape_mismatch", "baseline, candidate, and target trajectory counts must match")
+    seen_targets = set()
+    for traj in target_trajs:
+        h = hashlib.sha256()
+        for frame in traj:
+            arr = np.ascontiguousarray(np.asarray(frame, np.int64))
+            h.update(str(arr.shape).encode("ascii"))
+            h.update(arr.tobytes())
+        seen_targets.add(h.hexdigest())
+    if len(seen_targets) < RECALL:
+        raise web.Refusal("not_kline", f"need at least {RECALL} independent trajectories, got {len(seen_targets)}")
+
+    gains = []
+    for idx, (base_t, cand_t, real_t) in enumerate(zip(baseline_trajs, candidate_trajs, target_trajs)):
+        u_before = fn(base_t, real_t)
+        u_after = fn(cand_t, real_t)
+        if not rises(u_after, u_before):
+            raise web.Refusal("not_kline", f"trajectory {idx}: utility did not strictly rise ({u_before} -> {u_after})")
+        gains.append({"trajectory": idx, "before": u_before, "after": u_after})
+    return {
+        "recalled": True,
+        "critic": critic,
+        "program": world_program(WORLD_CRITICS[critic]),
+        "recall": RECALL,
+        "trajectories": len(target_trajs),
+        "gains": gains,
+    }
+
+
 def utility(levels, target, critic=DEFAULT_CRITIC):
     """The critic's utility of a deep net's last interface against a target of the same shape; None if not comparable."""
     fn = UTILITIES[CRITICS[known(critic)]]

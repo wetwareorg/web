@@ -309,6 +309,28 @@ def query_port_replay(
     )
 
 
+def query_world_rollout(
+    body: bytes,
+    headers: Mapping[str, str],
+    *,
+    verify_fn: Callable[[bytes], dict],
+) -> tuple[int, dict[str, str], bytes]:
+    """Handle a safe, idempotent RFC 10008 HTTP QUERY falsification probe for a candidate `world1` rollout."""
+    try:
+        _reject_forbidden_headers(headers)
+        verify_repr_digest(_ci_get(headers, "Repr-Digest"), body)
+        verdict = verify_fn(body)
+    except (Refusal, web.Refusal, port.Refusal) as error:
+        return _refusal_response(error.code)
+    reply = _canonical_json({"admitted": True, "verdict": verdict})
+    resp_headers = {
+        "Content-Type": MEDIA_JSON,
+        "Repr-Digest": format_repr_digest(reply),
+        "Accept-Query": ACCEPT_QUERY_VALUE,
+    }
+    return 200, resp_headers, reply
+
+
 def serve_declared_view(
     web_blob: bytes,
     canonical_uri: str,
