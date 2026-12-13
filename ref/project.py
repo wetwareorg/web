@@ -41,11 +41,11 @@ def load(path):
 
 def grid_of(shape, d):
     """The grid a view of `shape` with `d` channels lies on: rank 1-3, each axis 2-65535 (§2)."""
-    if d not in (1, 3):
-        raise bad(f"d={d}, needs 1 or 3")
-    if d == 3 and (not shape or shape[-1] != 3):
-        raise bad(f"d=3 needs a last axis of 3, not {shape}")
-    grid = tuple(shape[:-1]) if d == 3 else tuple(shape)
+    if d not in (1, 2, 3, 4):
+        raise bad(f"d={d}, needs 1-4")
+    if d > 1 and (not shape or shape[-1] != d):
+        raise bad(f"d={d} needs a last axis of {d}, not {shape}")
+    grid = tuple(shape[:-1]) if d > 1 else tuple(shape)
     if not 1 <= len(grid) <= 3 or not all(2 <= n <= 65535 for n in grid):
         raise bad(f"grid {grid}: rank 1-3, each axis 2-65535")
     return grid
@@ -146,7 +146,7 @@ def main(argv=None):
                      ("check", "check a web against a tensor's view; print the view id, levels root, web root, bytes and PSNR")]:
         p = ps[name] = sub.add_parser(name, help=hl)
         p.add_argument("src", help="the source tensor, .npy")
-        p.add_argument("--d", type=int, default=1, choices=(1, 3), help="channels: 3 reads the last axis as channels")
+        p.add_argument("--d", type=int, default=1, choices=(1, 2, 3, 4), help="channels: d>1 reads the last axis as channels")
         p.add_argument("--bounds", default="minmax", help="'minmax', 'maxmin' or A,B in canonical decimals: the values at levels 0 and 255")
     ps["grid"].add_argument("out")
     ps["encode"].add_argument("out")

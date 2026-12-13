@@ -80,12 +80,12 @@ def rises(after, before):
 
 
 def luma_target(media):
-    """The BT.601 luma of a uint8 RGB array, (299 R + 587 G + 114 B) / 1000 rounded half to even in integers,
+    """The BT.601 luma of uint8 RGB or RGBA media, ignoring alpha and rounding half to even in integers,
     so every machine gets the same target: the sample task's target, shape grid + (1,)."""
     media = np.asarray(media, np.uint8)
-    if media.ndim != 3 or media.shape[-1] != 3:
-        raise web.Refusal("shape_mismatch", f"luma needs an RGB image, not {media.shape}")
-    n = media.astype(np.int64) @ np.array([299, 587, 114], np.int64)
+    if media.ndim != 3 or media.shape[-1] not in (3, 4):
+        raise web.Refusal("shape_mismatch", f"luma needs RGB or RGBA media, not {media.shape}")
+    n = media[..., :3].astype(np.int64) @ np.array([299, 587, 114], np.int64)
     q, r = np.divmod(n, 1000)
     q += (r > 500) | ((r == 500) & (q % 2 == 1))
     return q.astype(np.uint8)[..., None]
@@ -100,8 +100,8 @@ def load_target(path):
         t = np.load(path, allow_pickle=False)
     except (OSError, ValueError, EOFError) as err:
         raise web.Refusal("shape_mismatch", f"{path} is not a uint8 npy grid") from err
-    if not isinstance(t, np.ndarray) or t.dtype != np.uint8 or not 2 <= t.ndim <= 4 or t.shape[-1] not in (1, 3):
-        raise web.Refusal("shape_mismatch", f"{path}: a target is uint8 grid + (1,) or (3,)")
+    if not isinstance(t, np.ndarray) or t.dtype != np.uint8 or not 2 <= t.ndim <= 4 or t.shape[-1] not in (1, 2, 3, 4):
+        raise web.Refusal("shape_mismatch", f"{path}: a target is uint8 grid + 1-4 channels")
     return t
 
 

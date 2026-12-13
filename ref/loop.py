@@ -64,7 +64,8 @@ def cells(blob, size):
     rows, cols = img.shape[:2]
     if not 1 <= size <= min(rows, cols, 64):
         raise web.Refusal("bad_loop", f"size {size}")
-    lum = img.sum(2) // img.shape[2]
+    colour = img[:, :, :3] if img.shape[2] in (3, 4) else img[:, :, :1]
+    lum = colour.sum(2) // colour.shape[2]
     rb = [r * rows // size for r in range(size + 1)]
     cb = [c * cols // size for c in range(size + 1)]
     return [[int(lum[rb[r] : rb[r + 1], cb[c] : cb[c + 1]].sum() // ((rb[r + 1] - rb[r]) * (cb[c + 1] - cb[c]))) for c in range(size)] for r in range(size)]

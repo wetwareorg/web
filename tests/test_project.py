@@ -90,7 +90,9 @@ class Rule(unittest.TestCase):
     def test_ranks_and_channels(self):
         self.assertEqual(project.project(np.arange(10.0), 1).shape, (10, 1))
         self.assertEqual(project.project(np.arange(24.0).reshape(2, 3, 4), 1).shape, (2, 3, 4, 1))
+        self.assertEqual(project.project(np.arange(12).reshape(2, 3, 2), 2).shape, (2, 3, 2))
         self.assertEqual(project.project(np.arange(18).reshape(2, 3, 3), 3).shape, (2, 3, 3))
+        self.assertEqual(project.project(np.arange(48).reshape(2, 3, 2, 4), 4).shape, (2, 3, 2, 4))
         self.assertEqual(project.project(np.arange(10, dtype=np.float16), 1).dtype, np.uint8)
 
     def test_descriptor(self):
@@ -108,7 +110,7 @@ class Refusals(unittest.TestCase):  # V3
 
     def test_shapes(self):
         for a, d in [(np.float64(1.0), 1), (np.zeros((2, 2, 2, 2)), 1), (np.zeros((1, 4)), 1), (np.zeros((4, 4, 2)), 3),
-                     (np.zeros((4, 3)), 2), (np.zeros((3,)), 3), (np.zeros((65536,)), 1)]:
+                     (np.zeros((4, 3)), 2), (np.zeros((3,)), 3), (np.zeros((65536,)), 1), (np.zeros((2, 2)), 0), (np.zeros((2, 2, 5)), 5)]:
             with self.subTest(shape=np.shape(a), d=d):
                 refuses(self, "bad_view", project.project, a, d)
 

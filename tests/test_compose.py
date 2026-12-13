@@ -149,6 +149,11 @@ class Edges(unittest.TestCase):
         self.assertEqual(compose.luma_target(np.array([[[0, 0, 0]]], np.uint8))[0, 0, 0], 0)
         self.assertEqual(compose.luma_target(np.array([[[255, 255, 255]]], np.uint8))[0, 0, 0], 255)
 
+    def test_luma_target_ignores_rgba_alpha(self):
+        rgb = np.array([[[20, 80, 140], [255, 0, 32]]], np.uint8)
+        rgba = np.concatenate((rgb, np.array([[[0], [255]]], np.uint8)), axis=2)
+        self.assertTrue(np.array_equal(compose.luma_target(rgba), compose.luma_target(rgb)))
+
 
 class Refusals(unittest.TestCase):  # L5
     def setUp(self):

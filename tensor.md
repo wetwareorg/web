@@ -20,11 +20,9 @@ output  = "tensors --fileformat .tmap { root = sha256(bytes), cited tmap1:<root>
 
 ## Axioms
 
-The stack laws S1–S7 (contract §13) hold for this format and are not restated here.
-
-1. **TensorFlow's types.** A tensor record is a `TensorProto` written flat: its `DataType` number, its shape, and its `tensor_content` (row-major, little-endian). `tf.io.parse_tensor` reads every record as written; nothing is converted on the way in.
-2. **One byte form.** Names are lowercase and strictly ascending; floats are finite with no negative zero; a bool is 0 or 1; no byte follows the last record. A parser accepts `b` only if re-serializing gives `b`.
-3. **Kind is part of the bytes.** A map carries its object's kind, and a reader that needs one kind refuses another (`kind_mismatch`).
-4. **Exact maps.** A map of a web, a sequence, a pool, a training `state` or a LoRA `adapter` (contract §15) inverts to the same object. `state` and `adapter` are read back by `ref/tune.py`, never decoded as media.
-5. **One-hot is a view.** A `sequence` or `pool` map holds bases as indices `0-3` into `ACGT`; one-hot (`tf.one_hot(bases, 4)`) is a view of that tensor, never a second stored form.
-6. **Roots are uint8 [32].** A 32-byte root that crosses a boundary in tensor form is a `uint8` tensor of shape `[32]`, never a string or a pair of integers.
+1. **TensorFlow's types.** Each record is a `TensorProto` with its `DataType`, shape, and row-major little-endian `tensor_content` (contract §14).
+2. **One byte form.** Names and values are canonical, and parsers accept only bytes that re-serialize identically (contract §14).
+3. **Kind is part of the bytes.** A reader refuses a map whose kind does not match its requested object (contract §14).
+4. **Exact maps.** Web, sequence, pool, state, and adapter maps invert to the same object (contract §14, §15).
+5. **One-hot is a view.** Sequence and pool one-hot tensors are views of stored base indices (contract §14).
+6. **Roots are uint8 [32].** A tensor-form root is a `uint8` array of shape `[32]` (contract §14).

@@ -76,6 +76,17 @@ class Exact(unittest.TestCase):
             with self.subTest(sample=s["path"]):
                 self.assertTrue(np.array_equal(web.exact_decode(blob), web.decode(blob)))
 
+    def test_exact_decode_ranks_and_channels(self):
+        rng = np.random.default_rng(4)
+        for grid in ((3,), (2, 3, 2)):
+            for channels in (2, 4):
+                with self.subTest(grid=grid, channels=channels):
+                    params = [rng.normal(0, 0.1, shape) for shape in web.shapes(len(grid), channels, 4)]
+                    blob = web.pack(grid, channels, 4, 30, params)
+                    levels = web.exact_decode(blob)
+                    self.assertEqual(levels.shape, (*grid, channels))
+                    self.assertEqual(levels.dtype, np.uint8)
+
     def test_exact_decode_is_a_copy(self):
         blob = Path(path("samples/astronaut-64.web")).read_bytes()
         a = web.exact_decode(blob)
@@ -87,7 +98,7 @@ class Samples(unittest.TestCase):
     def test_pinned_webs(self):
         for w in PINS["webs"]:
             blob = Path(path(w["path"])).read_bytes()
-            media = web.read_png(path(w["media"]["path"]))
+            media = web.read_media(path(w["media"]["path"]))
             self.assertEqual(web.root(blob), w["root"])  # W3
             self.assertEqual(len(blob), w["bytes"])
             self.assertEqual(hashlib.sha256(Path(path(w["media"]["path"])).read_bytes()).hexdigest(), w["media"]["sha256"])  # W5
@@ -126,6 +137,17 @@ class Format(unittest.TestCase):
         self.refused(self.blob[:-2] + struct.pack("<e", float("nan")), "bad_weight")
         self.refused(self.blob[:-2] + b"\x00\x80", "bad_weight")  # negative zero
         self.refused(b"\x00" * (web.MAX_BYTES + 1), "too_large")
+        for channels in (0, 5):
+            bad = bytearray(self.blob)
+            bad[12] = channels
+            self.refused(bytes(bad), "bad_header")
+
+    def test_unpack_accepts_two_and_four_channels(self):
+        for channels in (2, 4):
+            with self.subTest(channels=channels):
+                params = [np.zeros(s) for s in web.shapes(2, channels, 8)]
+                blob = web.pack((5, 7), channels, 8, 30, params)
+                self.assertEqual(web.unpack(blob)["d_out"], channels)
 
     def test_negative_zero_dropped(self):
         p = [np.zeros_like(x) - 0.0 for x in self.params]
@@ -156,17 +178,47 @@ class Format(unittest.TestCase):
 
 class Media(unittest.TestCase):
     def test_png_round_trip(self):
-        img = np.random.default_rng(2).integers(0, 256, (6, 9, 3), dtype=np.uint8)
+        rng = np.random.default_rng(2)
         with tempfile.TemporaryDirectory() as d:
-            f = os.path.join(d, "x.png")
-            web.write_png(f, img)
-            self.assertTrue(np.array_equal(web.read_png(f), img))
+            for channels, ctype in ((1, 0), (2, 4), (3, 2), (4, 6)):
+                with self.subTest(channels=channels):
+                    f = os.path.join(d, f"{channels}.png")
+                    img = rng.integers(0, 256, (6, 9, channels), dtype=np.uint8)
+                    web.write_png(f, img)
+                    self.assertTrue(np.array_equal(web.read_png(f), img))
+                    self.assertTrue(np.array_equal(web.read_media(f), img))
+                    self.assertEqual(Path(f).read_bytes()[25], ctype)
+            f = os.path.join(d, "broken.png")
+            web.write_png(f, rng.integers(0, 256, (6, 9, 3), dtype=np.uint8))
             data = Path(f).read_bytes()
             for cut in (12, len(data) // 2, len(data) - 20):
                 Path(f).write_bytes(data[:-cut])
                 with self.assertRaises(web.Refusal) as ctx:
                     web.read_png(f)
                 self.assertEqual(ctx.exception.code, "bad_media")
+
+    def test_read_media_detects_png_by_magic(self):
+        media = np.arange(6 * 7 * 2, dtype=np.uint8).reshape(6, 7, 2)
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "media.data")
+            web.write_png(f, media)
+            self.assertTrue(np.array_equal(web.read_media(f), media))
+
+    def test_read_media_npy_refusals(self):
+        invalid = [
+            np.zeros((3, 4, 1), dtype=np.float32),
+            np.zeros((2, 2, 2, 2, 1), dtype=np.uint8),
+            np.zeros((2, 3, 5), dtype=np.uint8),
+            np.zeros((1, 3, 1), dtype=np.uint8),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            for i, media in enumerate(invalid):
+                with self.subTest(shape=media.shape, dtype=media.dtype):
+                    f = os.path.join(d, f"{i}.npy")
+                    np.save(f, media, allow_pickle=False)
+                    with self.assertRaises(web.Refusal) as ctx:
+                        web.read_media(f)
+                    self.assertEqual(ctx.exception.code, "bad_media")
 
     def test_shrink_refuses_bad_factor(self):
         img = np.zeros((4, 4, 3), dtype=np.uint8)
@@ -180,6 +232,14 @@ class Media(unittest.TestCase):
         blob = web.encode(img, hidden=16, steps=200)
         self.assertEqual(web.decode(blob).shape, img.shape)
         self.assertGreater(web.psnr(web.decode(blob), img), 10.0)
+
+    def test_encode_rank_one_and_three(self):
+        rng = np.random.default_rng(5)
+        for shape in ((8, 1), (2, 3, 4, 3)):
+            with self.subTest(shape=shape):
+                media = rng.integers(0, 256, shape, dtype=np.uint8)
+                blob = web.encode(media, hidden=4, steps=2)
+                self.assertEqual(web.decode(blob).shape, media.shape)
 
 
 class Cli(unittest.TestCase):
@@ -196,6 +256,31 @@ class Cli(unittest.TestCase):
         rc = web.main(["encode", path(w["media"]["path"]), path(w["path"]), "--steps", "1"])
         self.assertEqual(rc, 1)
         self.assertEqual(Path(path(w["path"])).read_bytes(), before)
+
+    def test_encode_and_check_accept_npy(self):
+        media = np.random.default_rng(8).integers(0, 256, (8, 1), dtype=np.uint8)
+        with tempfile.TemporaryDirectory() as d:
+            source = os.path.join(d, "line.npy")
+            output = os.path.join(d, "line.web")
+            np.save(source, media, allow_pickle=False)
+            self.assertEqual(web.main(["encode", source, output, "--hidden", "4", "--steps", "2"]), 0)
+            self.assertEqual(web.main(["check", output, source]), 0)
+
+    def test_decode_writes_png_for_2d_grids_and_npy_otherwise(self):
+        with tempfile.TemporaryDirectory() as d:
+            blob = web.pack((4, 5), 4, 4, 30, [np.zeros(s) for s in web.shapes(2, 4, 4)])
+            web_path = os.path.join(d, "rgba.web")
+            Path(web_path).write_bytes(blob)
+            png_path = os.path.join(d, "rgba.png")
+            self.assertEqual(web.main(["decode", web_path, png_path]), 0)
+            self.assertTrue(np.array_equal(web.read_media(png_path), web.decode(blob)))
+
+            line = web.pack((5,), 1, 4, 30, [np.zeros(s) for s in web.shapes(1, 1, 4)])
+            line_path = os.path.join(d, "line.web")
+            Path(line_path).write_bytes(line)
+            npy_path = os.path.join(d, "line.npy")
+            self.assertEqual(web.main(["decode", line_path, npy_path]), 0)
+            self.assertTrue(np.array_equal(np.load(npy_path, allow_pickle=False), web.decode(line)))
 
 
 class Index(unittest.TestCase):

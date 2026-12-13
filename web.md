@@ -12,17 +12,17 @@ spec       = "docs/follow-agent-contract.md"
 reference  = "ref/web.py"
 
 [pipeline]
-input   = "static media --uint8 grid + channels { image; audio and video reserved }"
+input   = "static media --uint8 grid rank 1-3 + 1-4 channels { PNG; npy }"
 process = "fit { sine(omega0 * (X W1 + b1)) -> sine(h1 W2 + b2) -> h2 W3 + b3, universal approximation }"
 output  = "weights --fileformat .web { binary16 LE, root = sha256(bytes) }"
 ```
 
 ## Axioms
 
-1. **One byte form.** A `.web` file starts with the magic `web1` and a 12-byte-plus-grid header, followed by `W1, b1, W2, b2, W3, b3` as row-major little-endian binary16 (contract §2). A parser accepts `b` only if `pack(unpack(b)) == b`. The file is at most 65,536 bytes.
-2. **Root is identity.** `root = sha256(bytes)` in lowercase hex. A web is cited as `web1:<root>` (contract §4). A committed web is never rewritten; a better fit is a new file with a new root.
-3. **Decode is normative.** The decoder widens weights to binary64, evaluates the network on the grid in `[-1, 1]` per axis, and rounds half to even into `0..255` (contract §3). The encoder is one valid fit, not part of the format.
-4. **Weights as tensor.** A file is a fixed-length weight vector, so a deep net can read it directly. Any reader must allow for hidden-unit permutation (contract §7).
-5. **Chain-ready, not chained.** The 32-byte root fits a `bytes32` and the bytes fit calldata ([`systems/commit-web.md`](systems/commit-web.md)). No contract is deployed (`web.json` `chain` is `null`).
-6. **DNA form.** The `dna1` cipher writes a file as one `ACGT` sequence with no repeated base and reads it back byte for byte (contract §9). `pool1` splits it into indexed 117-nt oligos that survive loss, either strand and outvoted substitutions (§10).
-7. **Depth by composition.** A deep net is an ordered list of webs, each reading the levels of the one before on a grid of 256 per channel, and the stages and interfaces are hash-chained to one head (contract §16). There is no deeper file format.
+1. **One byte form.** `web1` has one canonical binary16 byte form and is at most 65,536 bytes (contract §2).
+2. **Root is identity.** `root = sha256(bytes)`; committed bytes are immutable and a new fit gets a new `web1:<root>` (contract §4).
+3. **Two decoders.** Binary64 `decode` defines fidelity, while integer `exact_decode` defines every hashed view (contract §3, §6).
+4. **Weights as tensor.** A web is a fixed-length weight vector and readers account for hidden-unit permutation (contract §7).
+5. **Content-addressed.** The root identifies the web bytes; no on-chain contract is implied (contract §4).
+6. **DNA form.** `dna1` and `pool1` encode a web as a sequence and indexed oligos (contract §9–§10).
+7. **Depth by composition.** A deep net is an ordered, hash-chained list of webs (contract §16).

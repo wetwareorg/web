@@ -81,6 +81,11 @@ class Compose(unittest.TestCase):
         refuses(self, "bad_stage", deep.compose, [self.web, self.web])
         refuses(self, "bad_stage", deep.compose, [])
 
+    def test_rgba_interface_refuses_unrepresentable_next_grid(self):
+        first = web.pack((2, 2), 4, 2, 30, [np.zeros(s) for s in web.shapes(2, 4, 2)])
+        next_stage = web.pack((256, 256, 256), 1, 2, 30, [np.zeros(s) for s in web.shapes(3, 1, 2)])
+        refuses(self, "bad_stage", deep.stage_shapes, [first, next_stage])
+
     def test_chain_binds_every_interface(self):  # C4
         text = deep.record([self.web, self.luma, negate()])
         ls = deep.parse(text)[1]

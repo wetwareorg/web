@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "ref"))
 import dna  # noqa: E402
@@ -48,6 +50,19 @@ class Loop(unittest.TestCase):
     def setUpClass(cls):
         cls.seq = dna.read_fasta(path("samples/astronaut-64.fa"))
         cls.text = path("samples/astronaut-64.loop.txt").read_text()
+
+    def test_cells_rgba_ignores_alpha(self):
+        rng = np.random.default_rng(7)
+        rgb_params = [rng.normal(0, 0.1, shape) for shape in web.shapes(2, 3, 4)]
+        rgba_params = [x.copy() for x in rgb_params]
+        rgba_params[-2] = np.column_stack((rgba_params[-2], np.zeros(4)))
+        rgba_params[-1] = np.append(rgba_params[-1], 1.0)
+        rgb = web.pack((8, 8), 3, 4, 30, rgb_params)
+        rgba = web.pack((8, 8), 4, 4, 30, rgba_params)
+        rgb_levels, rgba_levels = web.exact_decode(rgb), web.exact_decode(rgba)
+        self.assertTrue(np.array_equal(rgb_levels, rgba_levels[..., :3]))
+        self.assertTrue(np.all(rgba_levels[..., 3] == 255))
+        self.assertEqual(loop.cells(rgb, 4), loop.cells(rgba, 4))
 
     def test_head_is_chain(self):  # D15
         blocks = self.text.split("%head ")[0]

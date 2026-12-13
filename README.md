@@ -6,14 +6,14 @@
 
 ## What is this?
 
-A **web** (a `.web` file, defined in [`web.md`](web.md)) is one image saved as the weights of a small neural network instead of as pixels. The network has two hidden layers of 64 sine units. Give it a pixel's position and it returns that pixel's colour. Run it over every position and you get the image back.
+A **web** (a `.web` file, defined in [`web.md`](web.md)) stores a uint8 grid as the weights of a small neural network instead of as pixels. The network has two hidden layers of sine units and maps each position to 1–4 channels; the grid may have rank 1–3.
 
-This works because of the **universal approximation theorem**: a network of this shape can approximate any reasonable image as closely as you like, given enough units. So one fixed design can hold any image.
+By the **universal approximation theorem**, one fixed design can approximate a bounded grid as closely as desired with enough units.
 
 Why store media this way:
 
-- **Deep nets can read it directly.** A web is a fixed list of 4,547 numbers, so another network can take it as input with no image decoder in between.
-- **Content-addressed.** The sample web is 9,110 bytes. Its SHA-256 hash (its **root**) identifies the exact bytes and lets readers check a fetched copy.
+- **Deep nets can read it directly.** A web is a fixed list of weights, so another network can take it as input with no media decoder in between.
+- **Content-addressed.** A SHA-256 hash (the **root**) identifies the exact bytes and lets readers check a fetched copy.
 - **It never changes.** A committed web is never rewritten. A better fit is a new web with a new root.
 
 ## Try it
@@ -29,16 +29,14 @@ python ref/deep.py verify samples/astronaut-64.luma.deep samples/astronaut-64.we
 python -m unittest discover -s tests
 ```
 
-The sample is a 64 × 64 photo of astronaut Eileen Collins (NASA, public domain). Its web rebuilds it at a PSNR of 31.18 dB.
-
 ## How a web is built
 
 | Step | What happens |
 |---|---|
-| **Encode** | Train the network so its output matches the image (10,000 steps of Adam). Then round every weight to 16-bit floats. |
+| **Encode** | Train the network so its output matches the media (10,000 steps of Adam). Then round every weight to 16-bit floats. |
 | **Pack** | Write a short header (shape, width, settings) and the weights in one fixed order. There is exactly one valid byte form. |
 | **Root** | Hash the bytes with SHA-256. The root names the web. |
-| **Decode** | Run the network at every pixel in 64-bit maths and round to 0–255. This is the only step the rules fix exactly. |
+| **Decode** | Binary64 `decode` renders for fidelity; integer `exact_decode` renders for hashed views. |
 
 The full byte layout, decoder and error codes are in [`docs/follow-agent-contract.md`](docs/follow-agent-contract.md).
 
@@ -83,17 +81,11 @@ python ref/tune.py merge samples/astronaut-64.web samples/astronaut-64.r8.adapte
 
 ## A web as synthetic DNA
 
-The `dna1` cipher ([`ref/dna.py`](ref/dna.py), contract §9) writes a web as one DNA sequence and reads it back to the exact same bytes. Each 2 bytes become 11 bases, and no base ever repeats, so the sequence has no homopolymers. The sample web becomes a 50,105-base sequence ([`samples/astronaut-64.fa`](samples/astronaut-64.fa)) with 50.1% GC.
-
-This is a storage form, not compression.
-
-The `pool1` layer (contract §10) splits that sequence into 2,002 oligos of 117 bases each, after Goldman et al. 2013 ([`samples/astronaut-64.pool.fa`](samples/astronaut-64.pool.fa)). Each oligo carries its own index and a parity check, and each base is in up to 4 oligos. The sequence comes back from reads in any order, from either strand, after some oligos are lost, and after substitutions that the other copies outvote. If the reads do not settle a base, `unpool` refuses with `gap` or `tie` rather than guess.
+The `dna1` cipher writes a web as one DNA sequence and reads it back byte for byte; `pool1` distributes it across indexed oligos for reconstruction (contract [§9](docs/follow-agent-contract.md#9-dna-cipher-dna1), [§10](docs/follow-agent-contract.md#10-oligo-pool-pool1)).
 
 ## Thinking in pictures: `loop1`
 
-A `loop1` file (contract §12, [`ref/loop.py`](ref/loop.py)) is a chain of thought about a sequence in which every step is a text picture an agent can read, not prose. It **thinks** by viewing the data (the web's image as a 16 × 16 character grid), states a **hypothesis** as the picture it expects to see or the refusal it expects, **acts** with one replayable experiment on the oligo pool, and **observes** the web read back from it, as the same grid and a diff grid. The verdict is computed, and the frames are hash-chained, so the 32-byte head names the whole loop.
-
-The sample loop ([`samples/astronaut-64.loop.txt`](samples/astronaut-64.loop.txt)) found a real limit of `pool1`: 0.1% substitutions already cause a `tie` where only two oligos cover a base, while 2% oligo loss alone is survivable.
+A `loop1` record is a replayable, hash-chained sequence of views, hypotheses, experiments, and observations (contract [§12](docs/follow-agent-contract.md#12-pseudovisual-chain-of-thought-loop1)).
 
 ```sh
 python ref/loop.py run    samples/astronaut-64.fa samples/astronaut-64.loop.json my.loop.txt
@@ -107,11 +99,7 @@ python ref/dna.py unpool pool.fa seq.fa                       # back to the sequ
 
 ## Deep nets from shallow webs: `deep1`
 
-A deep net is built by induction (contract §16, [`ref/deep.py`](ref/deep.py)). One web is a deep net of one stage. A deep net of n + 1 stages feeds the colour levels of the first n stages into one more web, which reads them as positions on its own grid of 256 levels per channel. Every stage is an ordinary web, so composing needs only the normal decoder.
-
-The interfaces are bound in a hash chain. Each stage contributes its web root and the root of the levels it wrote; replaying the composition checks every link.
-
-The sample ([`samples/astronaut-64.luma.deep`](samples/astronaut-64.luma.deep)) composes the astronaut web with a 34-byte, hand-set stage ([`samples/luma.web`](samples/luma.web)) that turns RGB into luma. The two-stage net renders the astronaut in grey at 32.47 dB against the luma of the source.
+A deep net composes ordinary webs by feeding exact output levels into the next stage; its stage roots and interfaces form a hash chain (contract [§16](docs/follow-agent-contract.md#16-composition-deep1)). Replay uses `exact_decode`, not the binary64 fidelity decoder.
 
 ```sh
 python ref/deep.py run    my.deep samples/astronaut-64.web samples/luma.web     # compose; prints the head
@@ -120,9 +108,7 @@ python ref/deep.py decode gray.png samples/astronaut-64.web samples/luma.web    
 
 ## Compositions as K-lines: `kline1`
 
-A K-line is a composition function over shallow webs (contract §17, [`ref/compose.py`](ref/compose.py)): a list of stages that extends any deep net whose last interface it reads. `grow` builds a deep net by induction. At each step it tries every recalled K-line, every library stage, and a stage fitted to the current interface, and keeps the best one only if the deep net's utility (PSNR against a target) rises. A K-line is recalled only after it raised utility at every stage on two different targets.
-
-On the sample task (the BT.601 luma of a picture), [`samples/luma.kline`](samples/luma.kline) raises both the astronaut and the coffee and is recalled. The astronaut's fitted curve ([`samples/astronaut-64.curve.web`](samples/astronaut-64.curve.web)) lifts the astronaut from 32.47 to 32.55 dB but drops the coffee from 34.93 to 34.42 dB, so [`samples/astronaut-64.luma-curve.kline`](samples/astronaut-64.luma-curve.kline) is not recalled.
+A K-line is a recalled composition that raises utility at every stage on two targets; `grow` extends a deep net only when utility rises (contract [§17](docs/follow-agent-contract.md#17-k-lines-kline1)).
 
 ```sh
 python ref/compose.py grow samples/coffee-64.png samples/coffee-64.web --recall samples/luma.kline samples/luma.web
@@ -132,7 +118,7 @@ python ref/compose.py verify samples/luma.kline --stages samples/luma.web \
 
 ## Interaction surfaces: `surface1`
 
-A `surface1` ledger (contract §18, [`ref/surface.py`](ref/surface.py)) keeps the legacy `%og-dah/1` reader unchanged and adds versioned `git/1` receipts with `bit/1` edge stamps. The Generator proposes graph deltas; the Critic checks a fresh challenge and stamp before replay and joining. See the [catalog git/1](https://github.com/wetwareorg/catalog/blob/main/systems/git-1.md) and [bit/1](https://github.com/wetwareorg/catalog/blob/main/systems/bit-1.md) specifications.
+`surface1` retains the legacy `%og-dah/1` reader and adds versioned `git/1` receipts with `bit/1` edge stamps (contract [§18](docs/follow-agent-contract.md#18-interaction-surfaces-surface1)).
 
 ```sh
 python ref/surface.py check samples/astronaut-64.surface.txt
@@ -142,9 +128,7 @@ python ref/surface.py verify samples/astronaut-64.git1.txt
 
 ## Reasoning traces: `trace1`
 
-A `trace1` record (contract §19, [`ref/trace.py`](ref/trace.py)) reads a deep net as reasoning. Each shallow web applied once is a **Type 1 step**: committed by its own hash, scored against a target, and drawn as a 16 × 16 picture with a diff against the target's picture. The deep net is a **Type 2 trace**, the induction over those steps, and its head is committed only if the steps after the first are a recalled K-line and each raised utility. A fixed critic, pinned in the header, recomputes every value (WET-153 §9 R13).
-
-[`samples/astronaut-64.luma.trace`](samples/astronaut-64.luma.trace) is committed by `samples/luma.kline`. [`samples/astronaut-64.luma-curve.trace`](samples/astronaut-64.luma-curve.trace) raises utility at every step (32.47 then 32.55 dB) but is refused `not_kline`, because its K-line did not hold on the coffee; its three steps stay committed.
+`trace1` commits shallow Type 1 steps and a Type 2 deep trace only when its pinned critic recomputes utility and the later steps belong to a recalled K-line (contract [§19](docs/follow-agent-contract.md#19-reasoning-traces-trace1)).
 
 ```sh
 python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png \
@@ -155,9 +139,7 @@ python ref/trace.py head samples/astronaut-64.luma-curve.trace
 
 ## Declared views and critics
 
-A declared view (contract §21, [`ref/project.py`](ref/project.py)) projects a numeric tensor onto a uint8 grid with exact rational arithmetic, half to even, so a web can hold a signal, a matrix or the geometry of a session. The view is lossy by declaration and never read back as the source. [`samples/engram-a-32.npy`](samples/engram-a-32.npy) is a 32 × 32 turn-similarity matrix; its view web is [`samples/engram-a-32.web`](samples/engram-a-32.web).
-
-K-lines and traces are scored by a critic from a closed registry (contract §17). PSNR stays the default, so the luma records keep their bytes; `inv-mae-2dp` is `255.00 - MAE` in integers. [`samples/distance.kline`](samples/distance.kline) maps similarity to distance on two sessions and is recalled; [`samples/engram-a-32.distance-scale.trace`](samples/engram-a-32.distance-scale.trace) is refused `not_kline`.
+A declared view projects a numeric tensor to a uint8 grid with exact rational, half-to-even arithmetic and is never read back as its source; K-lines and traces use critics from a closed registry (contract [§21](docs/follow-agent-contract.md#21-declared-views), [§17](docs/follow-agent-contract.md#17-k-lines-kline1)).
 
 ```sh
 python ref/project.py check samples/engram-a-32.npy samples/engram-a-32.web --bounds=-1,1
@@ -169,7 +151,7 @@ python ref/compose.py verify samples/distance.kline --stages samples/distance.we
 
 ## HTTP agent-messaging channel: `http428`
 
-`http428` (contract §22, [`systems/http-channel.md`](systems/http-channel.md), [`ref/http_channel.py`](ref/http_channel.py)) binds `web1`, `port1`, `tmap1`, `bit/1`, and §21 declared views to standard HTTP and DNS primitives with zero wire signatures (`P == NP`, HOTL): `428 Precondition Required` + `Repr-Digest` (`RFC 6585` / `RFC 9530`) on writes, `203 Non-Authoritative Information` + `Link` (`RFC 9110` / `RFC 8288`) on lossy views, `Accept` / `406` negotiation between `web1` and exact `tmap1`, optional safe `HTTP QUERY` (`RFC 10008`) replay probes, and `< 512` B `DNS SVCB` (`RFC 9460`) untrusted `candidate_pins`.
+`http428` binds web, port, tensor-map, declared-view, and bit-stamp primitives to HTTP and DNS with replay checks and content negotiation (contract [§22](docs/follow-agent-contract.md#22-http-agent-messaging-channel-http428)).
 
 ```sh
 python ref/http_channel.py verify samples/astronaut-64.port.txt
@@ -187,6 +169,7 @@ python ref/http_channel.py verify samples/astronaut-64.port.txt
 | [`docs/recall-klines.md`](docs/recall-klines.md) | The K-lines: the moves that worked in more than one chain of thought, and what to reactivate for each. |
 | [`docs/read-repository.md`](docs/read-repository.md) | Where to start: which file to read for which task. |
 | [`docs/follow-agent-contract.md`](docs/follow-agent-contract.md) | The rulebook: bytes, decoder, root, error codes and checks. It wins if files disagree. |
+| [`docs/draft-web2.md`](docs/draft-web2.md) | Non-normative proposal for generalized activation, dtype, and depth. |
 | [`docs/pin-sources.md`](docs/pin-sources.md) | The theorems, papers and sample image, each pinned. |
 | [`docs/vary-cybernetics.md`](docs/vary-cybernetics.md) | Design notes on linking webs to deep nets and to living neurons (hypotheses only). |
 | [`skills/encode-media.md`](skills/encode-media.md) | Fitting a web to an image. |
@@ -211,9 +194,8 @@ python ref/http_channel.py verify samples/astronaut-64.port.txt
 
 ## Current status
 
-- Images and declared views of numeric tensors. The format reserves room for audio and video, but nothing checks them yet.
+- uint8 grids of rank 1–3 and 1–4 channels, including PNG and NPY inputs; pinned samples include a signal and a rank-3 grid, but no video or audio semantics are defined.
 - `web.json` pins content roots and replayable receipts; no external state is required.
-- At 64 × 64 a web is smaller than raw pixels (12,288 bytes) and the PNG (11,034 bytes), but not by much. The point is the form, not compression.
 
 ## Licence
 

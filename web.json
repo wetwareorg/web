@@ -1,7 +1,7 @@
 {
   "format": "web1",
   "extension": ".web",
-  "media_type": "application/vnd.web",
+  "media_type": "application/vnd.wetware.web1",
   "fileformat": "web.md",
   "primitive": "dna.md",
   "stack": "docs/organize-stack.md",
@@ -54,6 +54,51 @@
       },
       "fit": { "steps": 10000, "lr": 0.001, "seed": 0, "optimiser": "adam" },
       "psnr": 33.77
+    },
+    {
+      "name": "chirp-1024",
+      "path": "samples/chirp-1024.web",
+      "root": "7f4cc989e97aaa2914ec04b0aaa59fb725905a6ac86a5e5d9a351a13abc98a0e",
+      "bytes": 8720,
+      "header": { "activation": "sine", "omega0": 30, "grid": [1024], "channels": 1, "hidden": 64, "dtype": "binary16" },
+      "media": {
+        "path": "samples/chirp-1024.npy",
+        "sha256": "b258d06943a79bfc4d1e1b18473e8f13b7d22a5a3eef46f5e3e06b3799098ccb",
+        "from": "synthetic",
+        "derive": "round and clip 127.5 + 127.5 sin(2 pi (4t + 28t^2)), t=i/1023"
+      },
+      "fit": { "steps": 10000, "lr": 0.001, "seed": 0, "optimiser": "adam" },
+      "psnr": 41.30
+    },
+    {
+      "name": "astronaut-pan-8x32",
+      "path": "samples/astronaut-pan-8x32.web",
+      "root": "251e2a948990518aae0ec8a55015e31c927572860dc3cc4eccbbca0ea7558a34",
+      "bytes": 9240,
+      "header": { "activation": "sine", "omega0": 30, "grid": [8, 32, 32], "channels": 3, "hidden": 64, "dtype": "binary16" },
+      "media": {
+        "path": "samples/astronaut-pan-8x32.npy",
+        "sha256": "5a4ca745c01b6b3a10ad6ff46fdf3ef42744bbecc77e86db5fc11a5e99c4d65c",
+        "from": "astronaut",
+        "derive": "shrink 2, then roll each of 8 frames by 4k columns"
+      },
+      "fit": { "steps": 10000, "lr": 0.001, "seed": 0, "optimiser": "adam" },
+      "psnr": 25.22
+    },
+    {
+      "name": "astronaut-64-rgba",
+      "path": "samples/astronaut-64-rgba.web",
+      "root": "856f4407286d43ee88a0bf9d3674d3bcc4e2c939193415dc37550e5719e68a5e",
+      "bytes": 9240,
+      "header": { "activation": "sine", "omega0": 30, "grid": [64, 64], "channels": 4, "hidden": 64, "dtype": "binary16" },
+      "media": {
+        "path": "samples/astronaut-64-rgba.png",
+        "sha256": "54121d7c6b5e14c019dbb9876240f3ace04b58b925344c9e5120164c9539bddb",
+        "from": "astronaut",
+        "derive": "alpha 255 inside radius 30 about (31.5,31.5), else 0"
+      },
+      "fit": { "steps": 10000, "lr": 0.001, "seed": 0, "optimiser": "adam" },
+      "psnr": 27.85
     }
   ],
   "dna": [

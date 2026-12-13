@@ -30,6 +30,7 @@ Read `DISCLAIMER` before any node. Then take the first row that covers the task 
 
 | Task | Path |
 |---|---|
+| Explore the non-normative web2 proposal | `docs/draft-web2.md` |
 | Know what a `.web` file is | `web.md` |
 | Know what a DNA sequence is in this stack | `dna.md` |
 | Turn an image into a web | contract → `skills/encode-media.md` |

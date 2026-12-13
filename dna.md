@@ -19,8 +19,6 @@ output  = "sequence --fileformat .dna { root = sha256(ascii(seq)) }"
 
 ## Axioms
 
-The stack laws S1–S7 (contract §13) hold for this format and are not restated here.
-
-1. **One alphabet.** A sequence is non-empty and holds only `A`, `C`, `G` and `T`. A file holds exactly one record. Anything else is refused with `bad_base` (contract §5).
-2. **Root is identity.** `root = sha256(ascii(seq))` in lowercase hex. It identifies content only and grants no rights over the sequence. Bases, med3, and helix may consume this same root.
-3. **Fixed once pinned.** A pinned sequence is never rewritten; a changed sequence is a new sequence with a new root ([`docs/organize-stack.md`](docs/organize-stack.md)).
+1. **One alphabet.** A DNA sequence is one non-empty FASTA record over `ACGT` (contract §9).
+2. **Root is identity.** `sha256(ascii(seq))` identifies content only and grants no rights (contract §13).
+3. **Fixed once pinned.** A pinned sequence is immutable; a change gets a new root (contract §13).

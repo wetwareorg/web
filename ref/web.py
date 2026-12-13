@@ -35,7 +35,7 @@ class Refusal(Exception):
         self.code = code
 
 
-# --- PNG (8-bit, non-interlaced, gray / RGB / RGBA) -------------------------------------------
+# --- PNG (8-bit, non-interlaced, gray / gray+alpha / RGB / RGBA) -------------------------------
 
 
 def read_png(path):
@@ -70,9 +70,9 @@ def _read_png(data):
     if ihdr is None or not end:
         raise Refusal("bad_media", "missing IHDR or IEND")
     w, h, depth, ctype, comp, flt, interlace = ihdr
-    channels = {0: 1, 2: 3, 6: 4}.get(ctype)
+    channels = {0: 1, 4: 2, 2: 3, 6: 4}.get(ctype)
     if w == 0 or h == 0 or depth != 8 or channels is None or comp != 0 or flt != 0 or interlace != 0:
-        raise Refusal("bad_media", "only non-empty 8-bit non-interlaced gray, RGB or RGBA")
+        raise Refusal("bad_media", "only non-empty 8-bit non-interlaced gray, gray+alpha, RGB or RGBA")
     stride = w * channels
     expected_raw = h * (stride + 1)
     if expected_raw > 64 * 1024 * 1024:
@@ -111,16 +111,48 @@ def _read_png(data):
                 cur[i] = (line[i] + p) & 255
         out[y] = cur
         prev = cur
-    img = out.reshape(h, w, channels)
-    return img[:, :, :3] if channels == 4 else img
+    return out.reshape(h, w, channels)
+
+
+def read_media(path):
+    p = Path(path)
+    try:
+        data = p.read_bytes()
+    except OSError as err:
+        raise Refusal("bad_media", f"cannot read {p}") from err
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        try:
+            return _read_png(data)
+        except (struct.error, zlib.error, ValueError, IndexError) as err:
+            raise Refusal("bad_media", f"damaged PNG ({err})") from err
+    if p.suffix.lower() != ".npy":
+        raise Refusal("bad_media", f"{p} is neither a PNG nor an npy grid")
+    try:
+        media = np.load(p, allow_pickle=False)
+    except (OSError, ValueError, EOFError) as err:
+        raise Refusal("bad_media", f"{p} is not a valid npy grid") from err
+    if (
+        not isinstance(media, np.ndarray)
+        or media.dtype != np.uint8
+        or not 2 <= media.ndim <= 4
+        or not 1 <= media.shape[-1] <= 4
+        or any(n < 2 for n in media.shape[:-1])
+    ):
+        raise Refusal("bad_media", f"{p} must be uint8 grid + 1-4 channels, rank 1-3")
+    return media
 
 
 def write_png(path, img):
-    img = np.ascontiguousarray(img, dtype=np.uint8)
+    img = np.asarray(img)
     if img.ndim == 2:
         img = img[:, :, None]
+    if img.ndim != 3 or not 1 <= img.shape[-1] <= 4:
+        raise Refusal("bad_media", f"PNG needs a 2D grid and 1-4 channels, got {img.shape}")
+    img = np.ascontiguousarray(img, dtype=np.uint8)
     h, w, c = img.shape
-    ctype = {1: 0, 3: 2}[c]
+    if h < 1 or w < 1:
+        raise Refusal("bad_media", f"empty PNG grid {img.shape}")
+    ctype = {1: 0, 2: 4, 3: 2, 4: 6}[c]
     raw = b"".join(b"\x00" + img[y].tobytes() for y in range(h))
 
     def chunk(kind, body):
@@ -187,7 +219,7 @@ def unpack(blob):
         d_out, hidden, dtype = struct.unpack_from("<BHB", blob, 8 + 2 * d_in)
     except struct.error:
         raise Refusal("truncated")
-    if min(grid) < 2 or d_out not in (1, 3) or not 1 <= hidden <= 256 or dtype != DTYPE_F16:
+    if min(grid) < 2 or d_out not in (1, 2, 3, 4) or not 1 <= hidden <= 256 or dtype != DTYPE_F16:
         raise Refusal("bad_header", "grid, channels, width or dtype")
     pos, params = 12 + 2 * d_in, []
     for s in shapes(d_in, d_out, hidden):
@@ -331,7 +363,14 @@ def decode(blob):
 
 def encode(media, hidden=64, omega0=30, steps=10000, lr=1e-3, seed=0):
     """Fit a 2-hidden-layer sine network to `media` (uint8, grid + channels) and pack it."""
-    media = np.asarray(media, dtype=np.uint8)
+    media = np.asarray(media)
+    if (
+        media.dtype != np.uint8
+        or not 2 <= media.ndim <= 4
+        or not 1 <= media.shape[-1] <= 4
+        or any(n < 2 for n in media.shape[:-1])
+    ):
+        raise Refusal("bad_media", f"expected uint8 grid + 1-4 channels, rank 1-3; got {media.shape}")
     grid, d_out = media.shape[:-1], media.shape[-1]
     d_in = len(grid)
     x = coords(grid).astype(np.float32)
@@ -384,7 +423,7 @@ def psnr(a, b):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="web", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    e = sub.add_parser("encode", help="fit a web to a PNG")
+    e = sub.add_parser("encode", help="fit a web to media")
     e.add_argument("png")
     e.add_argument("out")
     e.add_argument("--hidden", type=int, default=64)
@@ -392,13 +431,13 @@ def main(argv=None):
     e.add_argument("--steps", type=int, default=10000)
     e.add_argument("--lr", type=float, default=1e-3)
     e.add_argument("--seed", type=int, default=0)
-    d = sub.add_parser("decode", help="expand a web to a PNG")
+    d = sub.add_parser("decode", help="expand a web to media")
     d.add_argument("web")
     d.add_argument("out")
     d.add_argument("--exact", action="store_true", help="integer decode, the levels every hashed view reads")
     r = sub.add_parser("root", help="print the sha256 root of a web")
     r.add_argument("web")
-    c = sub.add_parser("check", help="parse, decode and compare a web with its source PNG")
+    c = sub.add_parser("check", help="parse, decode and compare a web with its source media")
     c.add_argument("web")
     c.add_argument("png")
     c.add_argument("--min-psnr", type=float, default=0.0)
@@ -412,20 +451,24 @@ def main(argv=None):
         if a.cmd == "encode":
             if Path(a.out).exists():
                 raise Refusal("exists", f"{a.out}; a new fit is a new web, write it to a new path")
-            blob = encode(read_png(a.png), a.hidden, a.omega0, a.steps, a.lr, a.seed)
+            blob = encode(read_media(a.png), a.hidden, a.omega0, a.steps, a.lr, a.seed)
             with open(a.out, "xb") as f:
                 f.write(blob)
             print(root(blob), len(blob))
         elif a.cmd == "decode":
             blob = Path(a.web).read_bytes()
-            write_png(a.out, exact_decode(blob) if a.exact else decode(blob))
+            levels = exact_decode(blob) if a.exact else decode(blob)
+            if Path(a.out).suffix.lower() == ".png" and len(unpack(blob)["grid"]) == 2:
+                write_png(a.out, levels)
+            else:
+                np.save(a.out, levels, allow_pickle=False)
         elif a.cmd == "root":
             print(root(Path(a.web).read_bytes()))
         elif a.cmd == "check":
             blob = Path(a.web).read_bytes()
             if a.root and root(blob) != a.root:
                 raise Refusal("root_mismatch", root(blob))
-            ref = read_png(a.png)
+            ref = read_media(a.png)
             out = decode(blob)
             if out.shape != ref.shape:
                 raise Refusal("shape_mismatch", f"{out.shape} != {ref.shape}")
