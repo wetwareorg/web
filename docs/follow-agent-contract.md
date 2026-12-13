@@ -213,6 +213,8 @@ Agents match on codes, never on message text.
 | 22 | `bad_digest` | an HTTP `Repr-Digest` header is absent where required, violates RFC 9530 / RFC 8941 byte-sequence syntax, or a request carries a forbidden wire-signature or identity header |
 | 15 | `no_gradients` | an optimizer step is asked for before any gradients were accumulated |
 
+A source with alpha is checked against a web without alpha on its colour channels.
+
 ## §6 Fidelity
 
 ```text { type: notebook.cell }

@@ -142,6 +142,12 @@ def read_media(path):
     return media
 
 
+def without_alpha(media, d):
+    if media.shape[-1] == d + 1 and media.shape[-1] in (2, 4):
+        return media[..., :d]
+    return media
+
+
 def write_png(path, img):
     img = np.asarray(img)
     if img.ndim == 2:
@@ -474,7 +480,7 @@ def main(argv=None):
             blob = Path(a.web).read_bytes()
             if a.root and root(blob) != a.root:
                 raise Refusal("root_mismatch", root(blob))
-            ref = read_media(a.png)
+            ref = without_alpha(read_media(a.png), unpack(blob)["d_out"])
             out = decode(blob)
             if out.shape != ref.shape:
                 raise Refusal("shape_mismatch", f"{out.shape} != {ref.shape}")

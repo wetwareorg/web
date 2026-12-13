@@ -177,6 +177,15 @@ class Format(unittest.TestCase):
 
 
 class Media(unittest.TestCase):
+    def test_without_alpha(self):
+        rgba = np.arange(24, dtype=np.uint8).reshape(2, 3, 4)
+        gray_alpha = np.arange(12, dtype=np.uint8).reshape(2, 3, 2)
+        rgb = rgba[..., :3]
+        gray = gray_alpha[..., :1]
+        self.assertTrue(np.array_equal(web.without_alpha(rgba, 3), rgb))
+        self.assertTrue(np.array_equal(web.without_alpha(gray_alpha, 1), gray))
+        self.assertIs(web.without_alpha(rgb, 3), rgb)
+
     def test_png_round_trip(self):
         rng = np.random.default_rng(2)
         with tempfile.TemporaryDirectory() as d:
@@ -243,6 +252,15 @@ class Media(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
+    def test_check_legacy_web_against_alpha_source(self):
+        self.assertEqual(web.main([
+            "check",
+            "samples/astronaut-64.web",
+            "samples/astronaut-64-rgba.png",
+            "--min-psnr",
+            "31",
+        ]), 0)
+
     def test_check_root_mismatch(self):
         w = PINS["webs"][0]
         rc = web.main(["check", path(w["path"]), path(w["media"]["path"]), "--root", "0" * 64])
