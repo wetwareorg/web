@@ -42,7 +42,8 @@ def seed_to_q30(seed: int, grid: tuple[int, ...]) -> np.ndarray:
 
 
 def _action_root(action: np.ndarray) -> str:
-    arr = np.ascontiguousarray(action)
+    arr = np.asarray(action)
+    arr = arr.astype(arr.dtype.newbyteorder("<"), order="C")
     h = hashlib.sha256(b"world1-action/1")
     h.update(arr.dtype.str.encode("ascii"))
     h.update(str(arr.shape).encode("ascii"))
