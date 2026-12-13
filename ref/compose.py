@@ -127,6 +127,8 @@ def trajectory_recall(baseline_trajs, candidate_trajs, target_trajs, *, critic=D
     for idx, (base_t, cand_t, real_t) in enumerate(zip(baseline_trajs, candidate_trajs, target_trajs)):
         u_before = fn(base_t, real_t)
         u_after = fn(cand_t, real_t)
+        if u_before is None or u_after is None:
+            raise web.Refusal("shape_mismatch", f"trajectory {idx}: baseline and candidate must match target horizon and shape")
         if not rises(u_after, u_before):
             raise web.Refusal("not_kline", f"trajectory {idx}: utility did not strictly rise ({u_before} -> {u_after})")
         gains.append({"trajectory": idx, "before": u_before, "after": u_after})

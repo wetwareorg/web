@@ -171,6 +171,11 @@ class TestWorld1RolloutAndCritic(unittest.TestCase):
             compose.trajectory_recall([base_1, base_2], [good_1, good_2], [real_1, real_2], critic="0" * 64)
         self.assertEqual(ctx.exception.code, "unknown_critic")
 
+        # Mismatched baseline horizon/shape must be refused rather than counted as a gain
+        with self.assertRaises(web.Refusal) as ctx:
+            compose.trajectory_recall([base_1[:1], base_2], [good_1, good_2], [real_1, real_2], critic=cid)
+        self.assertEqual(ctx.exception.code, "shape_mismatch")
+
     def test_http428_query_falsification_probe(self):
         actions = [np.array([150], dtype=np.uint8)] * 3
         seeds = [7, 8, 9]
