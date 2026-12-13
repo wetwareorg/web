@@ -270,33 +270,201 @@ def guest_witness(observer_tag: int, prev: Dah, delta: Dah) -> str:
 
 # --- Arbitrary UAT interaction surface evaluation (Q30 integer exact) --------------------------------
 
+VALID_PADDING_MODES = ("zero", "clamp", "wrap")
+MAX_GATHER_OFFSETS = 25
+MAX_GATHER_RADIUS = 16
 
-def interact(state_levels: np.ndarray, action_levels: np.ndarray | None, stage_blob: bytes) -> np.ndarray:
+
+@dataclass(frozen=True)
+class GatherSpec:
+    """Data-pinned local neighborhood gather descriptor for `surface1` (K6)."""
+
+    offsets: tuple[tuple[int, ...], ...]
+    padding: str = "zero"
+    include_coords: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.offsets, tuple) or not (1 <= len(self.offsets) <= MAX_GATHER_OFFSETS):
+            raise Refusal("bad_gather", f"offsets must be a non-empty tuple of 1..{MAX_GATHER_OFFSETS} tuples")
+        rank = len(self.offsets[0])
+        if not 1 <= rank <= 3:
+            raise Refusal("bad_gather", f"stencil rank must be 1..3, got {rank}")
+        seen: set[tuple[int, ...]] = set()
+        for off in self.offsets:
+            if not isinstance(off, tuple) or len(off) != rank:
+                raise Refusal("bad_gather", f"inconsistent offset rank: {off!r}")
+            for d in off:
+                if isinstance(d, bool) or not isinstance(d, int) or abs(d) > MAX_GATHER_RADIUS:
+                    raise Refusal("bad_gather", f"offset component out of bounds: {off!r}")
+            if off in seen:
+                raise Refusal("bad_gather", f"duplicate offset: {off!r}")
+            seen.add(off)
+        if self.padding not in VALID_PADDING_MODES:
+            raise Refusal("bad_gather", f"padding {self.padding!r} not in {VALID_PADDING_MODES}")
+        if not isinstance(self.include_coords, bool):
+            raise Refusal("bad_gather", "include_coords must be bool")
+
+    @property
+    def rank(self) -> int:
+        return len(self.offsets[0])
+
+    def canonical_bytes(self) -> bytes:
+        payload = {
+            "include_coords": self.include_coords,
+            "offsets": [list(o) for o in self.offsets],
+            "padding": self.padding,
+            "tag": "surface-gather/1",
+        }
+        return json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("ascii")
+
+    def root(self) -> str:
+        return hashlib.sha256(self.canonical_bytes()).hexdigest()
+
+
+def _to_q30_grid(arr: np.ndarray, *, already_q30: bool) -> np.ndarray:
+    if already_q30:
+        out = np.asarray(arr, dtype=np.int64)
+        if out.size and int(np.max(np.abs(out))) > (1 << web.EXACT_Q):
+            raise Refusal("bad_gather", "Q30 feature exceeds 2^30")
+        return out
+    u8 = np.asarray(arr, dtype=np.uint8)
+    return deep.AXIS[u8]
+
+
+def _gather_patch(state_q30: np.ndarray, gather: GatherSpec) -> np.ndarray:
+    grid = state_q30.shape[:-1]
+    d_s = state_q30.shape[-1]
+    if len(grid) != gather.rank:
+        raise Refusal("bad_gather", f"grid rank {len(grid)} != stencil rank {gather.rank}")
+    coords = np.meshgrid(*[np.arange(n, dtype=np.int64) for n in grid], indexing="ij")
+    patches = []
+    for off in gather.offsets:
+        shifted = [c + o for c, o in zip(coords, off)]
+        if gather.padding == "zero":
+            in_bounds = np.ones(grid, dtype=bool)
+            clamped = []
+            for s, n in zip(shifted, grid):
+                in_bounds &= (s >= 0) & (s < n)
+                clamped.append(np.clip(s, 0, n - 1))
+            vals = state_q30[tuple(clamped)]
+            vals = np.where(in_bounds[..., None], vals, np.int64(0))
+        elif gather.padding == "clamp":
+            clamped = [np.clip(s, 0, n - 1) for s, n in zip(shifted, grid)]
+            vals = state_q30[tuple(clamped)]
+        else:  # wrap
+            wrapped = [s % n for s, n in zip(shifted, grid)]
+            vals = state_q30[tuple(wrapped)]
+        patches.append(vals.reshape(-1, d_s))
+    return np.concatenate(patches, axis=1)
+
+
+def gather_features(
+    state_levels: np.ndarray,
+    action_levels: np.ndarray | None,
+    gather: GatherSpec,
+    *,
+    context_levels: np.ndarray | None = None,
+    state_is_q30: bool = False,
+    action_is_q30: bool = False,
+    context_is_q30: bool = False,
+) -> np.ndarray:
+    """Assemble deterministic Q30 `(patch, [coords], [action], [context])` features per cell."""
+    if not isinstance(gather, GatherSpec):
+        raise Refusal("bad_gather", "gather must be a GatherSpec")
+    state_q30 = _to_q30_grid(state_levels, already_q30=state_is_q30)
+    if state_q30.ndim < 2 or state_q30.ndim > 4:
+        raise Refusal("shape_mismatch", f"state needs grid(rank 1..3) + (d_s,), got {state_q30.shape}")
+    grid = state_q30.shape[:-1]
+    parts = [_gather_patch(state_q30, gather)]
+    if gather.include_coords:
+        if any(n < 2 for n in grid):
+            raise Refusal("bad_gather", f"include_coords requires grid axes >= 2, got {grid}")
+        parts.append(web.exact_coords(grid))
+    for extra, is_q30, label in (
+        (action_levels, action_is_q30, "action"),
+        (context_levels, context_is_q30, "context"),
+    ):
+        if extra is None:
+            continue
+        arr = _to_q30_grid(extra, already_q30=is_q30)
+        if arr.ndim == 1:
+            arr = np.broadcast_to(arr, grid + (arr.shape[0],))
+        elif arr.shape[:-1] != grid:
+            raise Refusal("shape_mismatch", f"{label} grid {arr.shape[:-1]} != state grid {grid}")
+        parts.append(arr.reshape(-1, arr.shape[-1]))
+    return np.concatenate(parts, axis=1)
+
+
+def interact(
+    state_levels: np.ndarray,
+    action_levels: np.ndarray | None,
+    stage_blob: bytes,
+    *,
+    gather: GatherSpec | None = None,
+    context_levels: np.ndarray | None = None,
+) -> np.ndarray:
     """Evaluate one UAT interaction step: `stage_blob` reads `(state, action)` channels in Q30 integers.
 
     - `state_levels`: uint8 array of shape `grid + (d_s,)`.
     - `action_levels`: optional uint8 array of shape `grid + (d_a,)` or `(d_a,)` (broadcast across `grid`).
-    - `stage_blob`: ordinary `.web` file whose grid is `(256,) * (d_s + d_a)`.
+    - `stage_blob`: ordinary `web1` file (grid `(256,) * (d_s + d_a)`) or `web2` decoupled-`d_in` kernel.
+    - `gather`: optional `GatherSpec` for local neighborhood patch + optional coordinates.
     Returns uint8 array of shape `grid + (d_out,)`.
     """
     state = np.asarray(state_levels, dtype=np.uint8)
     if state.ndim < 2:
         raise Refusal("shape_mismatch", f"state needs grid + (d_s,), got {state.shape}")
-    if action_levels is None:
-        joint = state
+
+    if gather is None and bytes(stage_blob)[:4] != web.MAGIC_WEB2:
+        if action_levels is None:
+            joint = state
+        else:
+            act = np.asarray(action_levels, dtype=np.uint8)
+            if act.ndim == 1:
+                act = np.broadcast_to(act, state.shape[:-1] + (act.shape[0],))
+            elif act.shape[:-1] != state.shape[:-1]:
+                raise Refusal("shape_mismatch", f"action grid {act.shape[:-1]} != state grid {state.shape[:-1]}")
+            joint = np.concatenate([state, act], axis=-1)
+
+        w = web.unpack(stage_blob)
+        want = (deep.LEVELS,) * joint.shape[-1]
+        if w["grid"] != want:
+            raise Refusal("bad_stage", f"interaction stage grid {w['grid']}, input channels need {want}")
+        x = deep.AXIS[joint.reshape(-1, joint.shape[-1])]
+        y = np.empty((len(x), w["d_out"]), np.uint8)
+        for i in range(0, len(x), web.DECODE_ROWS):
+            y[i : i + web.DECODE_ROWS] = web.exact_forward(x[i : i + web.DECODE_ROWS], w["params"], w["omega0"])
+        return y.reshape(*state.shape[:-1], w["d_out"])
+
+    if gather is not None:
+        x = gather_features(state, action_levels, gather, context_levels=context_levels)
     else:
-        act = np.asarray(action_levels, dtype=np.uint8)
-        if act.ndim == 1:
-            act = np.broadcast_to(act, state.shape[:-1] + (act.shape[0],))
-        elif act.shape[:-1] != state.shape[:-1]:
-            raise Refusal("shape_mismatch", f"action grid {act.shape[:-1]} != state grid {state.shape[:-1]}")
-        joint = np.concatenate([state, act], axis=-1)
+        grid = state.shape[:-1]
+        parts = [deep.AXIS[state.reshape(-1, state.shape[-1])]]
+        for extra, label in ((action_levels, "action"), (context_levels, "context")):
+            if extra is None:
+                continue
+            arr = np.asarray(extra, dtype=np.uint8)
+            if arr.ndim == 1:
+                arr = np.broadcast_to(arr, grid + (arr.shape[0],))
+            elif arr.shape[:-1] != grid:
+                raise Refusal("shape_mismatch", f"{label} grid {arr.shape[:-1]} != state grid {grid}")
+            parts.append(deep.AXIS[arr.reshape(-1, arr.shape[-1])])
+        x = np.concatenate(parts, axis=1)
+
+    if bytes(stage_blob)[:4] == web.MAGIC_WEB2:
+        w2 = web.unpack_web2(stage_blob)
+        if x.shape[1] != w2["d_in"]:
+            raise Refusal("bad_stage", f"web2 kernel d_in={w2['d_in']}, gathered features have {x.shape[1]}")
+        y = np.empty((len(x), w2["d_out"]), np.uint8)
+        for i in range(0, len(x), web.DECODE_ROWS):
+            y[i : i + web.DECODE_ROWS] = web.exact_forward_web2(x[i : i + web.DECODE_ROWS], w2)
+        return y.reshape(*state.shape[:-1], w2["d_out"])
 
     w = web.unpack(stage_blob)
-    want = (deep.LEVELS,) * joint.shape[-1]
+    want = (deep.LEVELS,) * x.shape[1]
     if w["grid"] != want:
-        raise Refusal("bad_stage", f"interaction stage grid {w['grid']}, input channels need {want}")
-    x = deep.AXIS[joint.reshape(-1, joint.shape[-1])]
+        raise Refusal("bad_stage", f"interaction stage grid {w['grid']}, gathered features need {want}")
     y = np.empty((len(x), w["d_out"]), np.uint8)
     for i in range(0, len(x), web.DECODE_ROWS):
         y[i : i + web.DECODE_ROWS] = web.exact_forward(x[i : i + web.DECODE_ROWS], w["params"], w["omega0"])
