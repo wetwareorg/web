@@ -456,14 +456,18 @@ def main(argv=None):
                 f.write(blob)
             print(root(blob), len(blob))
         elif a.cmd == "decode":
+            suffix = Path(a.out).suffix.lower()
+            if suffix not in (".png", ".npy"):
+                raise Refusal("bad_media", "decode output must be .png or .npy")
             blob = Path(a.web).read_bytes()
             levels = exact_decode(blob) if a.exact else decode(blob)
-            if Path(a.out).suffix.lower() == ".png":
+            if suffix == ".png":
                 if len(unpack(blob)["grid"]) != 2:
                     raise Refusal("bad_media", "PNG output requires a rank-2 grid")
                 write_png(a.out, levels)
             else:
-                np.save(a.out, levels, allow_pickle=False)
+                with open(a.out, "wb") as f:
+                    np.save(f, levels, allow_pickle=False)
         elif a.cmd == "root":
             print(root(Path(a.web).read_bytes()))
         elif a.cmd == "check":

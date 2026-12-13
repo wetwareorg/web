@@ -281,10 +281,18 @@ class Cli(unittest.TestCase):
             npy_path = os.path.join(d, "line.npy")
             self.assertEqual(web.main(["decode", line_path, npy_path]), 0)
             self.assertTrue(np.array_equal(np.load(npy_path, allow_pickle=False), web.decode(line)))
+            upper_npy_path = os.path.join(d, "line.NPY")
+            self.assertEqual(web.main(["decode", line_path, upper_npy_path]), 0)
+            self.assertTrue(np.array_equal(np.load(upper_npy_path, allow_pickle=False), web.decode(line)))
+            self.assertFalse(Path(upper_npy_path + ".npy").exists())
             png_path = os.path.join(d, "line.png")
             self.assertEqual(web.main(["decode", line_path, png_path]), 1)
             self.assertFalse(Path(png_path).exists())
             self.assertFalse(Path(png_path + ".npy").exists())
+            dat_path = os.path.join(d, "x.dat")
+            self.assertEqual(web.main(["decode", line_path, dat_path]), 1)
+            self.assertFalse(Path(dat_path).exists())
+            self.assertFalse(Path(dat_path + ".npy").exists())
 
 
 class Index(unittest.TestCase):
