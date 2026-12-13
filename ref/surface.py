@@ -324,7 +324,7 @@ class GatherSpec:
 def _to_q30_grid(arr: np.ndarray, *, already_q30: bool) -> np.ndarray:
     if already_q30:
         out = np.asarray(arr, dtype=np.int64)
-        if out.size and int(np.max(np.abs(out))) > (1 << web.EXACT_Q):
+        if out.size and (int(np.min(out)) < -(1 << web.EXACT_Q) or int(np.max(out)) > (1 << web.EXACT_Q)):
             raise Refusal("bad_gather", "Q30 feature exceeds 2^30")
         return out
     u8 = np.asarray(arr, dtype=np.uint8)

@@ -433,7 +433,7 @@ def exact_forward_web2_q30(x, w):
     x = np.asarray(x, dtype=np.int64)
     if x.ndim != 2 or x.shape[1] != w["d_in"]:
         raise Refusal("shape_mismatch", f"x width {x.shape}, kernel d_in={w['d_in']}")
-    if x.size and int(np.max(np.abs(x))) > (1 << EXACT_Q):
+    if x.size and (int(np.min(x)) < -(1 << EXACT_Q) or int(np.max(x)) > (1 << EXACT_Q)):
         raise Refusal("bad_weight", "input Q30 exceeds 2^30")
     act = exact_sin if w["activation"] == ACT_SINE else exact_relu1
     shift = EXACT_Q - WEIGHT_Q

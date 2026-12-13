@@ -152,6 +152,16 @@ class TestSurfaceGatherWeb2(unittest.TestCase):
             web.pack_web2((4, 4), 4, 2, 4, 30, [], activation=web.ACT_RELU1, layers=1)
         self.assertEqual(ctx.exception.code, "bad_header")
 
+        # Q30 range check must reject INT64_MIN (-2^63), whose abs() overflows int64
+        int64_min_state = np.full((4, 4, 1), -(1 << 63), dtype=np.int64)
+        with self.assertRaises(web.Refusal) as ctx:
+            surface.gather_features(int64_min_state, None, surface.GatherSpec(offsets=((0, 0),)), state_is_q30=True)
+        self.assertEqual(ctx.exception.code, "bad_gather")
+        w2 = web.unpack_web2(kernel)
+        with self.assertRaises(web.Refusal) as ctx:
+            web.exact_forward_web2_q30(np.full((1, w2["d_in"]), -(1 << 63), dtype=np.int64), w2)
+        self.assertEqual(ctx.exception.code, "bad_weight")
+
 
 if __name__ == "__main__":
     unittest.main()
