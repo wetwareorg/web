@@ -128,6 +128,14 @@ class Heuristics(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
+    def test_warm_start_accepts_alpha_source(self):
+        png = os.path.join(ROOT, "samples/astronaut-64-rgba.png")
+        base = os.path.join(ROOT, PINS["webs"][0]["path"])
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "warm.web")
+            self.assertEqual(tune.main(["fit", png, out, "--from-web", base, "--steps", "1"]), 0)
+            self.assertTrue(Path(out).exists())
+
     def test_resume_takes_the_saved_hyperparameters(self):
         png = os.path.join(ROOT, PINS["webs"][0]["media"]["path"])
         with tempfile.TemporaryDirectory() as d:

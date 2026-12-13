@@ -32,7 +32,7 @@ REFUSALS = ("not_kline", "no_gain")
 H64 = r"[0-9a-f]{64}"
 U = r"(?:none|inf|\d+\.\d\d)"
 HEADER = re.compile(rf"%trace1 steps=([1-9][0-9]?) grid=([1-9][0-9]*(?:x[1-9][0-9]*){{0,2}}) target=({H64}) critic=({H64})")
-STEP = re.compile(rf"%step (0|[1-9][0-9]?) web=({H64}) in=({H64}) out=({H64}) d=([13]) utility=({U}) id=({H64})")
+STEP = re.compile(rf"%step (0|[1-9][0-9]?) web=({H64}) in=({H64}) out=({H64}) d=([1-4]) utility=({U}) id=({H64})")
 COMMIT = re.compile(rf"%trace (?:({H64}) kline=({H64})|none refused:({'|'.join(REFUSALS)}))")
 
 

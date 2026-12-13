@@ -393,6 +393,7 @@ def main(argv=None):
             tr = Trainer.from_web(Path(a.from_web).read_bytes())
         else:
             tr = Trainer.fresh(media.shape[:-1], media.shape[-1], a.hidden, a.omega0, a.seed or 0)
+        media = web.without_alpha(media, tr.d_out)
         if tr.grid != media.shape[:-1] or tr.d_out != media.shape[-1]:
             raise Refusal("shape_mismatch", f"{tr.grid + (tr.d_out,)} != {media.shape}")
         given = {"learning_rate": a.lr, "beta2": a.beta2, "eps": a.eps, "weight_decay": a.weight_decay, "grad_clip_norm": a.clip}

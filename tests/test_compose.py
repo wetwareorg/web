@@ -149,10 +149,21 @@ class Edges(unittest.TestCase):
         self.assertEqual(compose.luma_target(np.array([[[0, 0, 0]]], np.uint8))[0, 0, 0], 0)
         self.assertEqual(compose.luma_target(np.array([[[255, 255, 255]]], np.uint8))[0, 0, 0], 255)
 
+    def test_luma_target_ignores_rgba_alpha(self):
+        rgb = np.array([[[20, 80, 140], [255, 0, 32]]], np.uint8)
+        rgba = np.concatenate((rgb, np.array([[[0], [255]]], np.uint8)), axis=2)
+        self.assertTrue(np.array_equal(compose.luma_target(rgba), compose.luma_target(rgb)))
+
 
 class Refusals(unittest.TestCase):  # L5
     def setUp(self):
         self.text = path(KL["kline"][0]["path"]).read_text("ascii")
+
+    def test_two_channel_input_and_four_channel_stage_parse(self):
+        stage = web.pack((256, 256), 4, 1, 30, [np.zeros(s) for s in web.shapes(2, 4, 1)])
+        text = compose.record([stage], [])
+        self.assertTrue(text.startswith("%kline1 stages=1 in=2 out=4 uses=0\n"))
+        self.assertEqual(compose.parse(text)[0], [(web.root(stage), 4)])
 
     def test_grammar(self):
         for bad in [self.text.replace("\n", "\r\n"), self.text[:-1], self.text.replace("stages=1", "stages=2"),

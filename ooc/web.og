@@ -1,11 +1,11 @@
 ::meta
 title: web route and file index
-version: 14
+version: 15
 updated: 2026-12-12
 domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|git1|bit1|port1|http428|reasoning-trace|type1-type2|media|content-addressed|dna-primitive|stack|tensor-map|declared-view|critic-registry
 scope: all
 governs: docs/follow-agent-contract.md
-checksum: sha256:8740a38fb33a43ba5e9202af72e0993138c63d5996ddfafd8de62e8457c6f894
+checksum: sha256:d75a34f2981d454d9d139e5016b21c6a6833b3ed80665de6f055d719c578befc
 ::end
 
 ::schema
@@ -20,6 +20,7 @@ banner | meta | all | 1.00 | academic, lossy, not-provenance
 seq | primitive | all | 1.00 | dna.md, .dna, ACGT, sequence-root, content-identity-only, S1-S6
 stack | map | all | 1.00 | tesseract, web, git1, bit1, bases, med3, helix, boundary-values, no-crossed-names
 contract | stage | all | 1.00 | .web, web1, bytes, decode, root, refusals, fidelity, deep-net-form, W1-W8, C1-C5
+web2-draft | stage | all | 0.50 | web2, draft, activation, dtype, depth, web1-unchanged
 pins | stage | all | 1.00 | cybenko-1989, hornik-1991, siren, coin, functa, dwsnets, zkml-2024, bt601, astronaut@88431cd9
 cyber | stage | all | 0.50 | receptive-field, sinusoid-basis, closed-loop, hypothesis
 encode | skill | encoder | 1.00 | sine-2x64, adam, binary16, seed, not-normative
@@ -438,6 +439,19 @@ Load docs/follow-agent-contract.md §20. samples/astronaut-64.port.txt replays v
 ::end
 ::end
 
+::node [id=web2-draft type=stage confidence=0.50 scope=all updated=2026-12-12]
+::dense
+draft|non-normative|activation|dtype|depth|web1-unchanged
+::end
+::full
+Load docs/draft-web2.md. This proposal is non-normative; web1 remains authoritative.
+::end
+::edges
+->[:requires] contract
+->[:requires] docs/draft-web2.md
+::end
+::end
+
 ::node [id=http428 type=system confidence=1.00 scope=all updated=2026-12-12]
 ::dense
 ref=ref/http_channel.py|systems/http-channel.md|428=rfc6585|repr-digest=rfc9530|203-view+link=rfc9110+rfc8288|accept-406|query=rfc10008|svcb=rfc9460-untrusted-candidates|zero-wire-sigs|H1-H6
@@ -481,5 +495,6 @@ v11=trace1-type1-steps-type2-traces|kline-gated-head|pinned-critic|K10|Y1-Y6
 v12=content-addressed-git1-receipts|bit1-edge-stamps|sequence-root-not-authority
 v13=declared-views-project-view/1|critic-registry|inv-mae-2dp|engram-sample|V1-V4|L6
 v14=http428-agent-messaging-channel|428-repr-digest|203-declared-view|accept-406|rfc10008-query|rfc9460-svcb|H1-H6
+v15=web1-general-media-channels-ranks|rank1-chirp|rank3-pan|non-normative-web2-draft
 ::end
 ::end

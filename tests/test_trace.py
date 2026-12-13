@@ -65,6 +65,11 @@ class Samples(unittest.TestCase):
 
 
 class Steps(unittest.TestCase):
+    def test_step_pattern_accepts_four_channels(self):
+        roots = ["a" * 64, "b" * 64, "c" * 64, "d" * 64]
+        line = f"%step 0 web={roots[0]} in={roots[1]} out={roots[2]} d=4 utility=none id={roots[3]}"
+        self.assertIsNotNone(trace.STEP.fullmatch(line))
+
     def test_a_step_is_a_stage(self):  # Y2
         rows = trace.steps([ASTRO, LUMA], TARGET)
         outs = deep.compose([ASTRO, LUMA])

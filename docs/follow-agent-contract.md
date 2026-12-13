@@ -2,7 +2,7 @@
 
 `type: resource.contract` · `spec: agent.contract` · normative. Every other file is subordinate to this one.
 
-A **web** is one piece of static media stored as the weights of a shallow neural network: two hidden layers of sine units that map a position (a pixel's row and column) to the value at that position. By the universal approximation theorem such a network can approximate any continuous signal on a bounded grid as closely as wanted, given enough units, so one fixed architecture can hold any image. The weights are the stored object; the media is regenerated from them on demand.
+A **web** is static media stored as the weights of a shallow neural network: two hidden layers of sine units map a position on a bounded grid to its channel values. By the universal approximation theorem such a network can approximate a continuous signal on that grid as closely as wanted, given enough units. The weights are the stored object; the media is regenerated from them on demand.
 
 ## Specification
 
@@ -30,6 +30,7 @@ A **web** is one piece of static media stored as the weights of a shallow neural
 - → [../skills/project-view.md](../skills/project-view.md)
 - → [../systems/commit-web.md](../systems/commit-web.md)
 - → [../systems/http-channel.md](../systems/http-channel.md)
+- → [draft-web2.md](draft-web2.md)
 
 ## Composition
 
@@ -65,14 +66,14 @@ http = "ref/http_channel.py"    # http428 channel §22: 428 + Repr-Digest, Accep
 
 - Not lossless. A web approximates its source; only its own bytes are exact.
 - Not an assertion of rights. A root identifies bytes; it does not establish who created them or what rights apply.
-- Not video, audio or 3D yet. The format reserves ranks 1 and 3 (§2), but this prototype pins and checks only images and declared views of numeric tensors (rank 2, §21).
+- Not video or audio playback. Rank-1 signals and rank-3 grids are pinned by the chirp and astronaut-pan samples, but time and audio semantics are not defined.
 - Not a compressor that beats PNG at small sizes. The 64 × 64 sample web is 9,110 bytes; its PNG is 11,034 bytes and its raw pixels are 12,288 bytes.
 
 ## §0 Objects
 
 | Object | What it is | Exact? |
 |---|---|---|
-| **media** | a uint8 array of shape `grid + (channels,)`; for an image `grid = (rows, cols)` and `channels` is 1 (gray) or 3 (RGB) | yes |
+| **media** | a uint8 array of shape `grid + (d,)`; grid rank is 1–3 and `d` is 1 (gray), 2 (gray+alpha), 3 (RGB) or 4 (RGBA) | yes |
 | **web** | the canonical bytes of one network (§2) | yes |
 | **root** | `sha256(web)` as 64 lowercase hex digits | yes |
 | **render** | `decode(web)` (§3), a media array | yes, up to §3 note |
@@ -105,9 +106,9 @@ All integers are unsigned little-endian. `r` is the grid rank, `H` the hidden wi
 | 0 | 4 | magic | ASCII `web1` |
 | 4 | 1 | activation | `1` = sine |
 | 5 | 2 | `omega0` | 1–255 |
-| 7 | 1 | `r` | 1, 2 or 3 (only 2 is pinned) |
+| 7 | 1 | `r` | 1, 2 or 3 (all ranks pinned) |
 | 8 | 2·r | grid sizes, axis order | each ≥ 2 |
-| 8+2r | 1 | `d` | 1 or 3 |
+| 8+2r | 1 | `d` | 1–4: 1 gray, 2 gray+alpha, 3 RGB, 4 RGBA |
 | 9+2r | 2 | `H` | 1–256 |
 | 11+2r | 1 | dtype | `1` = IEEE 754 binary16 |
 | 12+2r | 2·P | weights | finite, no negative zero |
@@ -157,60 +158,62 @@ exact_decode(web):
 
 Agents match on codes, never on message text.
 
-| Code | When |
-|---|---|
-| `bad_magic` | bytes 0–3 are not `web1` |
-| `bad_header` | activation, `omega0`, rank, a grid size, `d`, `H` or dtype is outside §2 |
-| `truncated` | the file ends before the last weight |
-| `trailing_bytes` | bytes remain after the last weight |
-| `bad_weight` | a weight is NaN, infinite or negative zero, or the encoder produced a weight that overflows binary16 |
-| `too_large` | the file is over 65,536 bytes |
-| `bad_media` | the source is not an intact 8-bit non-interlaced gray, RGB or RGBA PNG, or a shrink factor is not a positive divisor of its size |
-| `exists` | the encoder's output path already holds a file; a new fit is written to a new path |
-| `shape_mismatch` | a render's shape differs from the media it is checked against |
-| `below_fidelity` | a render's PSNR is under the threshold asked for |
-| `root_mismatch` | the bytes read back do not hash to the root they were fetched by (`systems/commit-web.md`) |
-| `bad_length` | a dna1 sequence is empty or its length is not a multiple of 11 (§9) |
-| `bad_base` | a dna1 sequence holds a letter other than `A`, `C`, `G`, `T`, or its FASTA file is not exactly one record (§9) |
-| `homopolymer` | a dna1 sequence repeats a base, or starts with `A` (§9) |
-| `bad_word` | an 11-nt dna1 word encodes a value over 65,535 (§9) |
-| `bad_salt` | an optional `dna stats --salt` value is not 32-byte hex; it is not the sequence root (§9) |
-| `bad_file` | a pool1 file id is not 0–8 (§10) |
-| `gap` | no valid pool1 read covers some base (§10) |
-| `tie` | the valid pool1 reads covering a base disagree with no majority (§10) |
-| `bad_pool` | the voted pool1 sequence's length trailer or padding is inconsistent (§10) |
-| `bad_loop` | a loop1 file breaks the §12 grammar: header, numbering, frame order, a parameter, or a reads path outside the loop's directory |
-| `bad_head` | a loop1 or deep1 `%head` is not the hash chain of its blocks (§12) or its stages (§16) |
-| `mismatch` | a loop1 frame or a deep1 line differs from what its parameters and the data regenerate (§12, §16) |
-| `hash_drift` | a reads file named by a loop1 `act` no longer hashes to its pinned sha256 (§12) |
-| `bad_map` | a tensor map breaks §14: its kind, a name, the name order, a dtype, a rank, a value, or the names and ranks its kind defines (§14) |
-| `kind_mismatch` | a tensor map of one kind is given where another kind is required, or a view map is asked to invert (§14) |
-| `bad_stage` | a deep1 composition has 0 or more than 64 stages, a stage's grid is not 256 per channel of the stage before, or a record names other stages than the webs given (§16) |
-| `bad_deep` | a deep1 record breaks the §16 grammar: header, stage count, numbering or fields (§16) |
-| `bad_kline` | a kline1 record breaks the §17 grammar: header, stage or use count, numbering, fields, or a use without one utility per prefix (§17) |
-| `bad_surface` | a surface1 record or proposal breaks the §18 grammar, version, vertex/edge ids, or `O(x)` field (§18) |
-| `bad_stamp` | a bit/1 stamp is malformed or a git/1 proposal bypasses the receiver stamp gate (§18) |
-| `weak_stamp` | a bit/1 stamp has fewer work bits than the receiver minimum (§18) |
-| `stamp_mismatch` | a bit/1 stamp has invalid work or does not cover the git/1 delta root (§18) |
-| `stale_challenge` | a bit/1 challenge was not issued for this round or has already been consumed (§18) |
-| `rank_violation` | a DAH or git/1 edge has a target with `rank(target) <= max(rank(source))` (§18, D1) |
-| `empty_sources` | a DAH or git/1 edge has no sources (§18, D2) |
-| `empty_targets` | a DAH or git/1 edge has no targets (§18, D2) |
-| `unknown_vertex` | a DAH or git/1 edge references a vertex absent from the joined graph (§18, D3) |
-| `unsorted_or_dup` | a DAH or git/1 edge's sources or targets are not strictly ascending by 32-byte value (§18, D4) |
-| `rank_mismatch` | a git/1 edge reference's rank differs from the referenced vertex rank (§18, D5) |
-| `collision` | a git/1 vertex or edge identifier, or a port1 edge identifier, maps to different tuples (§18 D6, §20) |
-| `bad_edge` | a port1 text record breaks the §20 grammar or 129-byte edge layout (§20) |
-| `unpinned` | a port1 `iface` is not locally pinned, or a `max` cut lacks a `trust_cone` or includes an untrusted `src` head (§20) |
-| `combine_conflict` | a port1 edge's `combine` differs from the receiver-declared cut combine (§20) |
-| `no_head` | a port1 cut is empty, or a `none`/`id` cut has more than one unique edge (§20) |
-| `no_gain` | a Generator self-rewrite or targeted composition does not strictly raise utility (§18), or a trace has fewer than two steps or a step after the first that does not raise utility (§19) |
-| `bad_trace` | a trace1 record breaks the §19 grammar: header, critic id, step count, numbering, fields or commit line (§19) |
-| `not_kline` | a trace's steps after the first are not a recalled K-line among those offered, so its head is withheld (§19) |
-| `unknown_critic` | a kline1 or trace1 record, or a call, names a critic id or name outside the pinned registry (§17, §19) |
-| `bad_view` | a declared view's source is not a finite integer or floating-point tensor, its shape, rank or channels fall outside §21, its bounds are not canonical or not distinct, or a value lies outside them (§21) |
-| `bad_digest` | an HTTP `Repr-Digest` header is absent where required, violates RFC 9530 / RFC 8941 byte-sequence syntax, or a request carries a forbidden wire-signature or identity header (§22) |
-| `no_gradients` | an optimizer step is asked for before any gradients were accumulated (§15) |
+| § | Code | When |
+|---|---|---|
+| 0–8 | `bad_magic` | bytes 0–3 are not `web1` |
+| 2 | `bad_header` | activation, `omega0`, rank, a grid size, `d`, `H` or dtype is outside the header grammar |
+| 2 | `truncated` | the file ends before the last weight |
+| 2 | `trailing_bytes` | bytes remain after the last weight |
+| 2 | `bad_weight` | a weight is NaN, infinite or negative zero, or the encoder produced a weight that overflows binary16 |
+| 2 | `too_large` | the file is over 65,536 bytes |
+| 2 | `bad_media` | the source is not an intact 8-bit non-interlaced gray, gray+alpha, RGB or RGBA PNG, or a valid uint8 `.npy` grid with rank 1–3, 1–4 channels and each grid axis ≥ 2, or a shrink factor is not a positive divisor of its size |
+| 2 | `exists` | the encoder's output path already holds a file; a new fit is written to a new path |
+| 3, 6 | `shape_mismatch` | a render's shape differs from the media it is checked against |
+| 6 | `below_fidelity` | a render's PSNR is under the threshold asked for |
+| 4 | `root_mismatch` | the bytes read back do not hash to the root they were fetched by (`systems/commit-web.md`) |
+| 9 | `bad_length` | a dna1 sequence is empty or its length is not a multiple of 11 |
+| 9 | `bad_base` | a dna1 sequence holds a letter other than `A`, `C`, `G`, `T`, or its FASTA file is not exactly one record |
+| 9 | `homopolymer` | a dna1 sequence repeats a base, or starts with `A` |
+| 9 | `bad_word` | an 11-nt dna1 word encodes a value over 65,535 |
+| 9 | `bad_salt` | an optional `dna stats --salt` value is not 32-byte hex; it is not the sequence root |
+| 10 | `bad_file` | a pool1 file id is not 0–8 |
+| 10 | `gap` | no valid pool1 read covers some base |
+| 10 | `tie` | the valid pool1 reads covering a base disagree with no majority |
+| 10 | `bad_pool` | the voted pool1 sequence's length trailer or padding is inconsistent |
+| 12 | `bad_loop` | a loop1 file breaks its grammar: header, numbering, frame order, a parameter, or a reads path outside the loop's directory |
+| 12, 16 | `bad_head` | a loop1 or deep1 `%head` is not the hash chain of its blocks or stages |
+| 12, 16 | `mismatch` | a loop1 frame or a deep1 line differs from what its parameters and data regenerate |
+| 12 | `hash_drift` | a reads file named by a loop1 `act` no longer hashes to its pinned sha256 |
+| 14 | `bad_map` | a tensor map breaks its grammar: kind, name, name order, dtype, rank, value, or the names and ranks its kind defines |
+| 14 | `kind_mismatch` | a tensor map of one kind is given where another kind is required, or a view map is asked to invert |
+| 16 | `bad_stage` | a deep1 composition has 0 or more than 64 stages, a stage's grid is not 256 per channel of the stage before, or a record names other stages than the webs given |
+| 16 | `bad_deep` | a deep1 record breaks its grammar: header, stage count, numbering or fields |
+| 17 | `bad_kline` | a kline1 record breaks its grammar: header, stage or use count, numbering, fields, or a use without one utility per prefix |
+| 18 | `bad_surface` | a surface1 record or proposal breaks the grammar, version, vertex/edge ids, or `O(x)` field |
+| 18 | `bad_stamp` | a bit/1 stamp is malformed or a git/1 proposal bypasses the receiver stamp gate |
+| 18 | `weak_stamp` | a bit/1 stamp has fewer work bits than the receiver minimum |
+| 18 | `stamp_mismatch` | a bit/1 stamp has invalid work or does not cover the git/1 delta root |
+| 18 | `stale_challenge` | a bit/1 challenge was not issued for this round or has already been consumed |
+| 18 | `rank_violation` | a DAH or git/1 edge has a target with `rank(target) <= max(rank(source))` (D1) |
+| 18 | `empty_sources` | a DAH or git/1 edge has no sources (D2) |
+| 18 | `empty_targets` | a DAH or git/1 edge has no targets (D2) |
+| 18 | `unknown_vertex` | a DAH or git/1 edge references a vertex absent from the joined graph (D3) |
+| 18 | `unsorted_or_dup` | a DAH or git/1 edge's sources or targets are not strictly ascending by 32-byte value (D4) |
+| 18 | `rank_mismatch` | a git/1 edge reference's rank differs from the referenced vertex rank (D5) |
+| 18, 20 | `collision` | a git/1 vertex or edge identifier, or a port1 edge identifier, maps to different tuples (D6) |
+| 20 | `bad_edge` | a port1 text record breaks the grammar or 129-byte edge layout |
+| 20 | `unpinned` | a port1 `iface` is not locally pinned, or a `max` cut lacks a `trust_cone` or includes an untrusted `src` head |
+| 20 | `combine_conflict` | a port1 edge's `combine` differs from the receiver-declared cut combine |
+| 20 | `no_head` | a port1 cut is empty, or a `none`/`id` cut has more than one unique edge |
+| 18, 19 | `no_gain` | a Generator self-rewrite or targeted composition does not strictly raise utility, or a trace has fewer than two steps or a step after the first that does not raise utility |
+| 19 | `bad_trace` | a trace1 record breaks its grammar: header, critic id, step count, numbering, fields or commit line |
+| 19 | `not_kline` | a trace's steps after the first are not a recalled K-line among those offered, so its head is withheld |
+| 17, 19 | `unknown_critic` | a kline1 or trace1 record, or a call, names a critic id or name outside the pinned registry |
+| 21 | `bad_view` | a declared view's source is not a finite integer or floating-point tensor, its shape, rank or channels fall outside the grammar, its bounds are not canonical or not distinct, or a value lies outside them |
+| 22 | `bad_digest` | an HTTP `Repr-Digest` header is absent where required, violates RFC 9530 / RFC 8941 byte-sequence syntax, or a request carries a forbidden wire-signature or identity header |
+| 15 | `no_gradients` | an optimizer step is asked for before any gradients were accumulated |
+
+A source with alpha is checked against a web without alpha on its colour channels.
 
 ## §6 Fidelity
 
@@ -222,9 +225,9 @@ A fidelity claim names the web root, the source media's sha256, and a PSNR to tw
 
 ## §7 Deep-net form
 
-A web is already a tensor: for an `r = 2`, `H = 64`, `d = 3` image it is 4,547 numbers in one fixed order, so a deep network can take it as input directly. Two caveats hold for any reader:
+A web is already a tensor: for `r = 2`, `H = 64`, `d = 3` it is 4,547 numbers in one fixed order, so a deep network can take it as input directly. Two caveats hold for any reader:
 
-- Hidden units can be permuted without changing the render, so two webs of one image may differ only by a permutation. A reader must be permutation-invariant, or every web it reads must be fitted from the same initial weights (the reference encoder's `seed`).
+- Hidden units can be permuted without changing the render, so two webs of one grid may differ only by a permutation. A reader must be permutation-invariant, or every web it reads must be fitted from the same initial weights (the reference encoder's `seed`).
 - Webs of different `H`, `r` or `d` have different shapes and are not comparable tensors.
 - Depth comes by composition, not by a deeper format: a deep net is an ordered list of webs (§16), and a reusable run of stages is a K-line (§17).
 
@@ -482,6 +485,7 @@ deep(w_0 .. w_n) = stage(w_n, deep(w_0 .. w_(n-1)))             # depth n + 1, b
 stage(w, L)     = levels(forward(w, AXIS[L]))  per grid point   # AXIS = the §3 axis of size 256: AXIS[l] = -1 + 2l/255
 requires          grid(w_i) = (256,) * d(w_(i-1)) for i >= 1    # a stage's input rank is the channel count before it
 out_i           = sha256(levels of stage i)                     # uint8, row-major over grid(w_0) + (d_i,)
+                                                                # d_i = 1, 2, 3 or 4
 h_0 = sha256("deep1"),  h_(i+1) = sha256(h_i || root(w_i) || out_i)   # raw 32-byte values; head = h_n
 record := "%deep1 stages=" n " grid=" grid(w_0) LF
           ("%stage " i " web=" root(w_i) " d=" d_i " out=" out_i LF) * n
@@ -505,6 +509,8 @@ record := "%deep1 stages=" n " grid=" grid(w_0) LF
 ## §17 K-lines `kline1`
 
 A **K-line** is a composition function over shallow webs: an ordered list of stage webs that, activated on any deep net whose last interface it reads, composes those stages after it (§16). It is Minsky's knowledge-line (`docs/recall-klines.md`): a handle that switches back on the set of agents, here stages, that solved a problem of this kind before. `ref/compose.py` is the reference; replay is normative.
+
+The header's input channel count is 1–3; each stage's output channel count is 1–4.
 
 ```text { type: notebook.cell }
 K(D)          = D ++ (s_0 .. s_(m-1))                                # a deep net D, extended by the K-line's stages
@@ -585,6 +591,8 @@ git1_step(G, Δ)           = "git1" || root(G) || root(Δ) || root(G ⊔ Δ) || 
 
 `trace1` splits reasoning over webs in two (WET-151). A **Type 1 step** is one shallow web applied once to the interface before it, a §16 stage: a fast, typed judgement, committed by its own hash whatever happens next. A **Type 2 trace** is the induction over Type 1 steps, a §16 deep net, committed only if the steps after the first are a recalled K-line (§17) and every one of them raised utility. Every step is also a picture: its interface as a 16 × 16 view (§12) and a diff against the target's view, so a trace reads as a pseudovisual chain of thought over webs (WET-139). `ref/trace.py` is the reference; replay is normative.
 
+Each step's `d` is its web's output channel count, 1–4.
+
 ```text { type: notebook.cell }
 in_0           = sha256(ascii("grid=" R "x" C))           # the first step reads its own grid
 in_i           = out_(i-1)                                # §16 interface roots
@@ -650,7 +658,7 @@ A **declared view** is a numeric tensor projected onto a uint8 grid, so a web ca
 ```text { type: notebook.cell }
 descriptor = "project-view/1 shape=" s_0 "x" … " d=" d " bounds=" ("minmax" | "maxmin" | A "," B) " quant=half-even"
 view id    = sha256(ascii(descriptor))
-grid       = shape if d = 1, shape[:-1] if d = 3 (last axis 3)     # rank 1-3, each axis 2-65535 (§2)
+grid       = shape if d = 1, shape[:-1] if d = 2..4 (last axis d) # rank 1-3, each axis 2-65535 (§2)
 (A, B)     = (min, max) for minmax, (max, min) for maxmin, else the pinned decimals, A != B
 level(x)   = round_half_even(255 (x - A) / (B - A))                 # exact rationals: x as its exact binary value
 levels     = uint8, row-major over grid + (d,);  levels root = sha256(levels)

@@ -64,6 +64,12 @@ class Compose(unittest.TestCase):
     def test_depth_one_is_the_web(self):  # C1
         self.assertTrue(np.array_equal(deep.compose([self.web])[0], web.exact_decode(self.web)))
 
+    def test_four_channel_stage_record_verifies(self):
+        stage = web.pack((2, 3), 4, 2, 30, [np.zeros(s) for s in web.shapes(2, 4, 2)])
+        text = deep.record([stage])
+        self.assertIn(" d=4 ", text)
+        self.assertEqual(deep.verify(text, [stage]), deep.head(text))
+
     def test_step_reads_the_next_decode(self):  # C2
         small = web.pack((4, 4), 1, 1, 1, [np.zeros((2, 1)) + 0.01, np.zeros(1), np.ones((1, 1)), np.zeros(1), np.full((1, 1), 50.0), np.zeros(1)])
         prev = web.exact_decode(small)
@@ -81,6 +87,11 @@ class Compose(unittest.TestCase):
         refuses(self, "bad_stage", deep.compose, [self.web, self.web])
         refuses(self, "bad_stage", deep.compose, [])
 
+    def test_rgba_interface_refuses_unrepresentable_next_grid(self):
+        first = web.pack((2, 2), 4, 2, 30, [np.zeros(s) for s in web.shapes(2, 4, 2)])
+        next_stage = web.pack((256, 256, 256), 1, 2, 30, [np.zeros(s) for s in web.shapes(3, 1, 2)])
+        refuses(self, "bad_stage", deep.stage_shapes, [first, next_stage])
+
     def test_chain_binds_every_interface(self):  # C4
         text = deep.record([self.web, self.luma, negate()])
         ls = deep.parse(text)[1]
@@ -95,7 +106,7 @@ class Compose(unittest.TestCase):
         o = deep.parse(text)[1][1][2]
         refuses(self, "bad_head", deep.verify, text.replace(o, "0" * 64), [self.web, self.luma])
         refuses(self, "bad_deep", deep.head, text.replace(o, "z" * 64))
-        refuses(self, "bad_deep", deep.head, text.replace(" d=1 ", " d=4 "))
+        refuses(self, "bad_deep", deep.head, text.replace(" d=1 ", " d=5 "))
         refuses(self, "bad_deep", deep.head, text.replace(" grid=64x64", ""))
         refuses(self, "root_mismatch", deep.verify, text, [self.web, negate()])
         refuses(self, "bad_stage", deep.verify, text, [self.web])
