@@ -110,6 +110,57 @@ def levels_root(grid):
     return hashlib.sha256(np.ascontiguousarray(grid, np.uint8).tobytes()).hexdigest()
 
 
+def project_world_state(tmap_blob, *, d=1, bounds="minmax", channel_indices=None):
+    """Deterministically project an exact `world-state` tmap1 into a declared lossy observation view (`exact: False`, K3).
+
+    Refuses any non-`world-state` input (including lossy `web1` blobs) so a view is never read back as `z_t`.
+    """
+    import tensor  # noqa: E402
+
+    ws = tensor.to_world_state(tmap_blob)
+    z = ws["z"]
+    q_scale = ws["q_scale"]
+    if channel_indices is not None:
+        idx = tuple(channel_indices)
+        if not idx or z.ndim < 2 or any(isinstance(i, bool) or not isinstance(i, int) or not (0 <= i < z.shape[-1]) for i in idx):
+            raise bad(f"invalid channel_indices {channel_indices!r} for shape {z.shape}")
+        z_sel = z[..., list(idx)]
+        if d == 1 and len(idx) == 1:
+            z_sel = z_sel[..., 0]
+    else:
+        z_sel = z
+        if d == 1 and z_sel.ndim >= 2 and z_sel.shape[-1] == 1:
+            z_sel = z_sel[..., 0]
+
+    grid = grid_of(z_sel.shape, d)
+    if q_scale > 0:
+        denom = 1 << q_scale
+        xs = [Fraction(int(x), denom) for x in z_sel.ravel()]
+    else:
+        xs = exact(z_sel)
+    b = parse_bounds(bounds)
+    if b is None or b == "maxmin":
+        lo, hi = min(xs), max(xs)
+        if lo == hi:
+            raise bad(f"{bounds} of a constant tensor")
+        b = (lo, hi) if b is None else (hi, lo)
+    elif not all(min(b) <= x <= max(b) for x in xs):
+        raise bad(f"a value lies outside bounds {bounds}")
+    a0, span = b[0], b[1] - b[0]
+    levels = np.array([round((x - a0) * 255 / span) for x in xs], np.uint8).reshape(grid + (d,))
+    desc = descriptor(z_sel.shape, d=d, bounds=bounds)
+    return {
+        "exact": False,
+        "source_kind": ws["kind"],
+        "source_root": ws["root"],
+        "step": ws["step"],
+        "descriptor": desc,
+        "view_id": view_id(desc),
+        "levels_root": levels_root(levels),
+        "grid": levels,
+    }
+
+
 def encode(grid, hidden=FIT["hidden"], omega0=FIT["omega0"], steps=FIT["steps"], seed=FIT["seed"]):
     """One valid fit of a web to a view (`web.encode`); not normative, the committed bytes are."""
     return web.encode(grid, hidden=hidden, omega0=omega0, steps=steps, seed=seed)

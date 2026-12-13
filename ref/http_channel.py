@@ -334,6 +334,20 @@ def serve_declared_view(
     return 203, headers, web_blob
 
 
+def serve_world_state_view(
+    tmap_blob: bytes,
+    web_blob: bytes,
+    canonical_uri: str,
+    *,
+    view_id: str | None = None,
+) -> tuple[int, dict[str, str], bytes]:
+    """Serve a lossy observation view of a canonical `world-state` tmap1 over HTTP 203 + canonical Link (K3)."""
+    import tensor  # noqa: E402
+
+    tensor.to_world_state(tmap_blob)
+    return serve_declared_view(web_blob, canonical_uri, view_id=view_id, canonical_type=MEDIA_TMAP1)
+
+
 def negotiate_media(
     accept: str | None,
     *,

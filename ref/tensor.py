@@ -147,6 +147,53 @@ def to_web(blob):
     return out
 
 
+WORLD_STATE_KIND = "world-state"
+WORLD_STATE_DTYPES = frozenset(np.dtype(d) for d in ("<i4", "<i8", "<f2", "<f4", "<f8"))
+
+
+def of_world_state(z, *, step=0, q_scale=web.EXACT_Q):
+    """Canonical `world-state` tmap1 storing exact world-context state z_t without uint8 bottleneck (K3/K4)."""
+    arr = np.asarray(z)
+    if arr.dtype.kind not in "fi" or arr.ndim < 1 or arr.ndim > 8 or arr.size == 0 or any(d == 0 for d in arr.shape):
+        raise bad(f"world-state z requires non-empty rank 1..8 exact/float tensor, got {arr.dtype} {list(arr.shape)}")
+    arr = arr.astype(arr.dtype.newbyteorder("<"), order="C")
+    if arr.dtype not in WORLD_STATE_DTYPES:
+        raise bad(f"world-state z dtype {arr.dtype} unsupported (no uint8 bottleneck; allowed: i4, i8, f2, f4, f8)")
+    if arr.dtype.kind == "f" and not (np.all(np.isfinite(arr)) and not np.any(np.signbit(arr) & (arr == 0))):
+        raise bad("world-state z contains NaN, infinity, or negative zero")
+    if isinstance(step, bool) or not isinstance(step, int) or not (0 <= step < (1 << 64)):
+        raise bad(f"world-state step out of range: {step!r}")
+    if isinstance(q_scale, bool) or not isinstance(q_scale, int) or not (0 <= q_scale <= 30):
+        raise bad(f"world-state q_scale out of range: {q_scale!r}")
+    if q_scale > 0 and arr.dtype.kind != "i":
+        raise bad(f"world-state q_scale={q_scale} requires signed integer dtype, got {arr.dtype}")
+    return pack(WORLD_STATE_KIND, {"q_scale": np.uint8(q_scale), "step": np.uint64(step), "z": arr})
+
+
+def to_world_state(blob):
+    """Unpack authoritative `world-state` tmap1; refuses lossy web1/web2 views and non-world-state maps (K3)."""
+    blob = bytes(blob)
+    k, t = unpack(blob, WORLD_STATE_KIND)
+    if set(t) != {"q_scale", "step", "z"}:
+        raise bad(f"{k} requires exact keys q_scale, step, z")
+    z, step, q_scale = t["z"], t["step"], t["q_scale"]
+    if step.ndim != 0 or step.dtype != np.dtype("<u8"):
+        raise bad("world-state step must be scalar <u8")
+    if q_scale.ndim != 0 or q_scale.dtype != np.dtype("|u1") or int(q_scale) > 30:
+        raise bad("world-state q_scale must be scalar |u1 in 0..30")
+    if z.ndim < 1 or z.ndim > 8 or z.size == 0 or z.dtype not in WORLD_STATE_DTYPES:
+        raise bad(f"world-state z invalid dtype/shape: {z.dtype} {list(z.shape)}")
+    if int(q_scale) > 0 and z.dtype.kind != "i":
+        raise bad(f"world-state q_scale={int(q_scale)} requires signed integer dtype")
+    return {
+        "kind": k,
+        "z": z,
+        "step": int(step),
+        "q_scale": int(q_scale),
+        "root": root(blob),
+    }
+
+
 def of_sequence(seq):
     """A sequence as one uint8 tensor of base indices into ACGT; one-hot is a view of it."""
     if not seq or seq.strip(dna.BASES):
