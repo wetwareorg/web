@@ -167,6 +167,14 @@ python ref/compose.py verify samples/distance.kline --stages samples/distance.we
   --use /tmp/a.npy samples/engram-a-32.web --use /tmp/b.npy samples/engram-b-32.web
 ```
 
+## HTTP agent-messaging channel: `http428`
+
+`http428` (contract §22, [`systems/http-channel.md`](systems/http-channel.md), [`ref/http_channel.py`](ref/http_channel.py)) binds `web1`, `port1`, `tmap1`, `bit/1`, and §21 declared views to standard HTTP and DNS primitives with zero wire signatures (`P == NP`, HOTL): `428 Precondition Required` + `Repr-Digest` (`RFC 6585` / `RFC 9530`) on writes, `203 Non-Authoritative Information` + `Link` (`RFC 9110` / `RFC 8288`) on lossy views, `Accept` / `406` negotiation between `web1` and exact `tmap1`, optional safe `HTTP QUERY` (`RFC 10008`) replay probes, and `< 512` B `DNS SVCB` (`RFC 9460`) untrusted `candidate_pins`.
+
+```sh
+python ref/http_channel.py verify samples/astronaut-64.port.txt
+```
+
 ## What is in this repository
 
 | Path | What it covers |
@@ -185,6 +193,7 @@ python ref/compose.py verify samples/distance.kline --stages samples/distance.we
 | [`skills/decode-web.md`](skills/decode-web.md) | Rebuilding an image and checking a web. |
 | [`skills/project-view.md`](skills/project-view.md) | Projecting a numeric tensor onto a declared view and fitting a web to it. |
 | [`systems/commit-web.md`](systems/commit-web.md) | Content-addressed web and surface receipts. |
+| [`systems/http-channel.md`](systems/http-channel.md) | Anonymous HTTP/DNS agent-messaging channel (`http428`, §22). |
 | [`ref/web.py`](ref/web.py) | The reference encoder and decoder (Python + numpy). |
 | [`ref/dna.py`](ref/dna.py) | The `dna1` cipher and `pool1` oligos: web ↔ synthetic DNA. |
 | [`ref/deep.py`](ref/deep.py) | The `deep1` composition: shallow webs into a deep net, interfaces hash-chained. |
@@ -195,6 +204,8 @@ python ref/compose.py verify samples/distance.kline --stages samples/distance.we
 | [`ref/bit1.py`](ref/bit1.py) | Canonical bit/1 Hashcash stamps over fresh challenges. |
 | [`ref/trace.py`](ref/trace.py) | The `trace1` reasoning traces: shallow webs as committed Type 1 steps, deep nets as Type 2 traces committed only by a recalled K-line. |
 | [`ref/loop.py`](ref/loop.py) | The `loop1` pseudovisual chain of thought: think, hypothesize, act, observe. |
+| [`ref/port.py`](ref/port.py) | The `port1` 129-byte flat edge and receiver-pinned Q30 `exact_forward` replay (§20). |
+| [`ref/http_channel.py`](ref/http_channel.py) | The `http428` HTTP/DNS transport binding (`428` + `Repr-Digest`, `203`+`Link`, `Accept`/`406`, `QUERY`, `SVCB`, §22). |
 | [`web.json`](web.json) | Pins for sample sources, web roots, fidelity, and replayable port/surface receipts. |
 | [`ooc/web.og`](ooc/web.og) | A compact map of the files, for agents that traverse links. |
 

@@ -22,6 +22,7 @@ web stores static media as a shallow neural network: the weights of a 2-hidden-l
 
 - → [follow-agent-contract.md](follow-agent-contract.md)
 - → [recall-klines.md](recall-klines.md)
+- → [../systems/http-channel.md](../systems/http-channel.md)
 
 ## Route
 
@@ -42,6 +43,7 @@ Read `DISCLAIMER` before any node. Then take the first row that covers the task 
 | Build a deep net from webs, or check one | contract §16 → `ref/deep.py` |
 | Grow a deep net toward a target, or recall a composition that worked before | contract §17 → `ref/compose.py` |
 | Hold a numeric tensor (a signal, matrix or session geometry) as a web | contract §21 → `skills/project-view.md` |
+| Send or verify `port1`/`web1`/`tmap1` over HTTP (`428` + `Repr-Digest`, `203`, `QUERY`, `SVCB`) | contract §22 → `systems/http-channel.md` |
 | Score a K-line or trace by a critic other than PSNR | contract §17 Critics → `ref/compose.py` |
 | Read a deep net as Type 1 steps and a Type 2 trace, or check whether a trace was earned | contract §19 → `ref/trace.py` |
 | Reason about a sequence in pictures, run an experiment, or check a print receipt | contract §12 → `ref/loop.py` |

@@ -24,6 +24,7 @@ The wetware repositories are layers over a single primitive: a DNA sequence, one
 - → [pin-sources.md](pin-sources.md)
 - → [recall-klines.md](recall-klines.md)
 - → [../systems/commit-web.md](../systems/commit-web.md)
+- → [../systems/http-channel.md](../systems/http-channel.md)
 
 ## Hierarchy
 
@@ -56,6 +57,7 @@ wetwareorg
 | interaction surface | `web` | `surface1` record, `join-semilattice::DAH` of UAT surfaces & Generator vs Critic rounds | **DAH root** (`%og-dah/1`) and 112-byte `O(x)` commitment (§18) | `surface`, view |
 | reasoning trace | `web` | `trace1` record, Type 1 steps (stages) and a Type 2 trace over them | **step ids** and the **trace head**, the chain over the target and step ids, withheld unless a K-line is recalled (§19) | `trace`, view |
 | port edge | `web` / `catalog` | `port1` 129-byte flat edge citing a receiver-pinned `web1` | **edge id** and **joined head** replayed via Q30 `exact_forward` (§20; zero weights or signatures on wire) | `port`, view |
+| HTTP channel | `web` | `http428` binding (`428` + `Repr-Digest`, `Accept`/`406`, `203`+`Link`, `QUERY`, `DNS SVCB`) | **Repr-Digest** (`sha-256` byte sequence) & replayed `port1` **joined head** (§22; anonymous, zero wire signatures) | — (transport over `web1`/`port1`/`tmap1`) |
 | loop | `web` | `loop1` pseudovisual chain of thought | **head**, the frame hash chain (§12) | `loop`, view |
 | build plan | `tesseract` | `.tess`, a tree of parts for one target | **plan root** `sha256` of the canonical plan bytes; its target is a sequence root | `plan` (tesseract) |
 | git/1 receipt | `catalog` | a Merkle-CRDT graph | **git/1 root**, the content-addressed graph head | `git/1` |
