@@ -78,6 +78,19 @@ The theorems guarantee that a good enough web exists for enough units. They do n
 | A fixed, pinned critic that recomputes utility and never accepts a claimed gain (§9 R13); cheap check first, escalate on failure (§8 R8–R9) (the §19 critic) | `wetwareorg/research` `graph-scaling-laws/graph-scaling-laws.md`, commit `12eae654e132a397d840c448307f1b21f21a1e65` |
 | The second sample source, `coffee.png` (CC0) | scikit-image data, commit `d448e337`; sha256 pinned in `web.json` `sources` |
 
+## Transport
+
+| Use | Source |
+|---|---|
+| `428 Precondition Required` anonymous write challenge (§22) | Nottingham, M. and R. Fielding (2012) Additional HTTP Status Codes, RFC 6585 |
+| `Link` response header for canonical `tmap1` targets (§22) | Nottingham, M. (2017) Web Linking, RFC 8288 |
+| `103 Early Hints` pre-advertising canonical roots (§22) | Oku, K. (2017) An HTTP Status Code for Indicating Hints, RFC 8297 |
+| Structured Field Values byte-sequence grammar (`Repr-Digest`, §22) | Nottingham, M. and P-H. Kamp (2021) Structured Field Values for HTTP, RFC 8941 |
+| `203 Non-Authoritative Information`, `Accept` negotiation, `406 Not Acceptable` (§22) | Fielding, R., Nottingham, M. and J. Reschke (2022) HTTP Semantics, RFC 9110 |
+| DNS `SVCB` (type 64) and `HTTPS` (type 65) `SvcParam` records for bootstrap `candidate_pins` (§22) | Schwartz, B., Bishop, M. and E. Nygren (2023) Service Binding and Parameter Specification via the DNS, RFC 9460 |
+| `Repr-Digest` HTTP representation integrity header (§22) | Polli, R. and L. Pardue (2024) Digest Fields, RFC 9530 |
+| Safe, idempotent, body-carrying `HTTP QUERY` method and `Accept-Query` (§22) | Reschke, J., Snell, J.M. and M. Bishop (2026) The HTTP QUERY Method, RFC 10008 |
+
 ## Media
 
 | Path | Source | sha256 | Licence |

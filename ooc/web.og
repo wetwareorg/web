@@ -1,11 +1,11 @@
 ::meta
 title: web route and file index
-version: 12
-updated: 2026-12-07
-domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|git1|bit1|reasoning-trace|type1-type2|media|content-addressed|dna-primitive|stack|tensor-map|declared-view|critic-registry
+version: 14
+updated: 2026-12-12
+domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|git1|bit1|port1|http428|reasoning-trace|type1-type2|media|content-addressed|dna-primitive|stack|tensor-map|declared-view|critic-registry
 scope: all
 governs: docs/follow-agent-contract.md
-checksum: sha256:5ba2d7f5a7dbbe4ae3f2f157a3bc7b7433bb1c4cf61aa0e83cafc888aa26725c
+checksum: sha256:8740a38fb33a43ba5e9202af72e0993138c63d5996ddfafd8de62e8457c6f894
 ::end
 
 ::schema
@@ -38,6 +38,8 @@ git1 | system | all | 1.00 | catalog-git-1, merkle-crdt, graph-root, 108-byte-st
 bit1 | system | all | 1.00 | catalog-bit-1, hashcash, fresh-challenge, edge-stamp
 trace1 | system | all | 1.00 | type1-step, type2-trace, step-id, trace-head, kline-gated, pinned-critic, recomputed-utility, view-and-diff, Y1-Y6
 view | system | all | 1.00 | declared-view, project-view/1, numeric-tensor, exact-rational, half-even, bounds, not-read-back, engram-sample, V1-V4
+port1 | system | all | 1.00 | port-1, 129B-edge, receiver-pinned, q30-replay, combine-none-id-cat-max, trust-cone, P1-P4
+http428 | system | all | 1.00 | http-428, repr-digest, rfc-6585, rfc-9530, rfc-10008, query, 203-view, accept-406, dns-svcb, rfc-9460, H1-H6
 klines | memory | all | 1.00 | k-line, minsky-1980, replicated, refuse-never-guess, computed-verdict, exact-or-view, one-root-rule, replay-normative, machine-is-data, pin-never-vendor, finalized-block, specbase-shape, fixed-critic, K1-K10
 stop | assertion | all | 1.00 | rendered, checked, sufficient
 ::end
@@ -414,13 +416,56 @@ Load docs/follow-agent-contract.md §21. samples/engram-a-32.npy and samples/eng
 ::end
 ::end
 
+::node [id=port1 type=system confidence=1.00 scope=all updated=2026-12-12]
+::dense
+ref=ref/port.py|spec=wetwareorg/catalog/systems/port-1.md|edge=129B|q30-replay-on-pinned-web1|combine=none,id,cat,max-in-trust-cone|zero-wire-sigs|P1-P4
+::end
+::full
+Load docs/follow-agent-contract.md §20. samples/astronaut-64.port.txt replays via Q30 exact_forward over locally pinned web1; pins in web.json port.
+::end
+::edges
+->[:requires] contract
+->[:requires] deep1
+->[:precedes] http428
+->[:refuses] bad_edge
+->[:refuses] bad_weight
+->[:refuses] unpinned
+->[:refuses] combine_conflict
+->[:refuses] collision
+->[:refuses] no_head
+->[:refuses] root_mismatch
+->[:refuses] mismatch
+::end
+::end
+
+::node [id=http428 type=system confidence=1.00 scope=all updated=2026-12-12]
+::dense
+ref=ref/http_channel.py|systems/http-channel.md|428=rfc6585|repr-digest=rfc9530|203-view+link=rfc9110+rfc8288|accept-406|query=rfc10008|svcb=rfc9460-untrusted-candidates|zero-wire-sigs|H1-H6
+::end
+::full
+Load docs/follow-agent-contract.md §22 and systems/http-channel.md. Anonymous HTTP/DNS agent-messaging channel for web1, port1, tmap1, bit/1 and declared views.
+::end
+::edges
+->[:requires] contract
+->[:requires] port1
+->[:requires] tmap1
+->[:requires] view
+->[:requires] bit1
+->[:requires] systems/http-channel.md
+->[:refuses] bad_digest
+->[:refuses] root_mismatch
+->[:refuses] unpinned
+->[:refuses] bad_view
+::end
+::end
+
 ::node [id=stop type=assertion confidence=1.00 scope=all updated=2026-11-26]
 ::dense
 render-written|check-passed|halt
 ::end
 ::end
 
-::node [id=__changelog type=meta confidence=1.00 scope=all updated=2026-11-26]
+::node [id=__changelog type=meta confidence=1.00 scope=all updated=2026-12-12]
 ::dense
 v1=web1-format|reference-decoder|astronaut-64-sample
 v2=dna1-cipher|cgr|astronaut-64-dna
@@ -435,5 +480,6 @@ v10=surface1-uat-interaction-surfaces|og-dah/1|generator-godel-vs-critic-von-neu
 v11=trace1-type1-steps-type2-traces|kline-gated-head|pinned-critic|K10|Y1-Y6
 v12=content-addressed-git1-receipts|bit1-edge-stamps|sequence-root-not-authority
 v13=declared-views-project-view/1|critic-registry|inv-mae-2dp|engram-sample|V1-V4|L6
+v14=http428-agent-messaging-channel|428-repr-digest|203-declared-view|accept-406|rfc10008-query|rfc9460-svcb|H1-H6
 ::end
 ::end

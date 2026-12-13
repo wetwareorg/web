@@ -23,6 +23,7 @@ This system identifies web bytes and surface transitions by their content roots.
 - ← [../skills/decode-web.md](../skills/decode-web.md)
 - ← [../docs/follow-agent-contract.md](../docs/follow-agent-contract.md)
 - ← [../docs/organize-stack.md](../docs/organize-stack.md)
+- → [http-channel.md](http-channel.md)
 
 ## Algorithm
 

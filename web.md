@@ -4,7 +4,7 @@ A `.web` file is one piece of static media stored as the weights of a two-hidden
 
 ```toml
 [web]
-media_type = "application/vnd.web"     # vendor tree, not registered with IANA
+media_type = "application/vnd.wetware.web1"   # vendor tree (legacy alias: application/vnd.web), §22
 extension  = ".web"
 magic      = "web1"                    # bytes 0-3
 version    = "1.0.0"

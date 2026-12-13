@@ -14,7 +14,7 @@ A **web** is one piece of static media stored as the weights of a shallow neural
   "reads": ["DISCLAIMER", "web.json", "ooc/web.og"],
   "writes": [],
   "must": ["one canonical byte form", "decode is the only normative direction", "never rewrite a committed web", "match codes, not prose"],
-  "check": ["W1-W8", "D1-D4", "D6-D11", "D14-D16", "S1-S7", "T1-T4", "U1-U5", "C1-C5", "L1-L6", "Y1-Y6", "V1-V4"]
+  "check": ["W1-W8", "D1-D4", "D6-D11", "D14-D16", "S1-S7", "T1-T4", "U1-U5", "C1-C5", "L1-L6", "I1-I8", "Y1-Y6", "P1-P4", "V1-V4", "H1-H6"]
 }
 ```
 
@@ -29,6 +29,7 @@ A **web** is one piece of static media stored as the weights of a shallow neural
 - → [../skills/decode-web.md](../skills/decode-web.md)
 - → [../skills/project-view.md](../skills/project-view.md)
 - → [../systems/commit-web.md](../systems/commit-web.md)
+- → [../systems/http-channel.md](../systems/http-channel.md)
 
 ## Composition
 
@@ -42,13 +43,16 @@ ref = "ref/web.py"             # reference decoder (normative) and encoder (one 
 dna = "ref/dna.py"             # dna1 cipher §9, pool1 oligos §10; both directions normative
 loop = "ref/loop.py"           # loop1 pseudovisual chain of thought §12; replay is normative
 commit = "systems/commit-web.md"
+channel = "systems/http-channel.md"  # anonymous HTTP agent-messaging channel (http428), §22
 stack = "docs/organize-stack.md"  # where each repository sits over the primitive, §13
 tensor = "tensor.md"           # the .tmap tensor map: every layer's object as named tensors, §14
 tensors = "ref/tensor.py"      # tmap1 maps §14; TensorFlow DataType codes; exact maps invert
 tune = "ref/tune.py"            # weight manipulation §15: training steps, state and adapter maps, LR rules
 deep = "ref/deep.py"            # deep1 composition §16: shallow webs into a deep net, interfaces hash-chained
 compose = "ref/compose.py"      # kline1 §17: composition functions recalled as K-lines, deep nets grown by induction
+port = "ref/port.py"            # port1 flat edges §20: receiver-pinned Q30 exact_forward replay
 project = "ref/project.py"      # declared views §21: numeric tensors projected onto uint8 grids, never read back
+http = "ref/http_channel.py"    # http428 channel §22: 428 + Repr-Digest, Accept/406, 203+Link, QUERY, SVCB
 ```
 
 ## Indications
@@ -205,6 +209,7 @@ Agents match on codes, never on message text.
 | `not_kline` | a trace's steps after the first are not a recalled K-line among those offered, so its head is withheld (§19) |
 | `unknown_critic` | a kline1 or trace1 record, or a call, names a critic id or name outside the pinned registry (§17, §19) |
 | `bad_view` | a declared view's source is not a finite integer or floating-point tensor, its shape, rank or channels fall outside §21, its bounds are not canonical or not distinct, or a value lies outside them (§21) |
+| `bad_digest` | an HTTP `Repr-Digest` header is absent where required, violates RFC 9530 / RFC 8941 byte-sequence syntax, or a request carries a forbidden wire-signature or identity header (§22) |
 | `no_gradients` | an optimizer step is asked for before any gradients were accumulated (§15) |
 
 ## §6 Fidelity
@@ -663,6 +668,37 @@ web        = one fit of the levels (§2); fidelity = psnr(exact_decode(web), lev
 | V3 | every refused projection returns `bad_view` (or the §5 code of the web check) and writes nothing |
 | V4 | the web of a view is read by `ref/dna.py`, `ref/tensor.py`, `ref/deep.py`, `ref/port.py` and `ref/tune.py` without change |
 
+## §22 HTTP agent-messaging channel `http428`
+
+`http428` binds `web1`, `port1`, `tmap1`, `bit/1`, and §21 declared views to standard HTTP and DNS channels for anonymous, wire-signature-free agent messaging under `P == NP` and HOTL (`systems/http-channel.md`, `ref/http_channel.py`). It makes `web1` + `port1` a bounded verification/composition membrane over HTTP while routing exact variable-form tensors via `tmap1`.
+
+```text { type: notebook.cell }
+media_types := application/vnd.wetware.web1   (.web, <= 65,536 B; legacy alias: application/vnd.web)
+             | application/vnd.wetware.port1  (129-byte binary port1 edge(s) or %port1 record)
+             | application/vnd.wetware.tmap1  (.tmap exact or view tensor map, §14)
+digest      := Repr-Digest: sha-256=:<base64(32-byte sha256(body))>:          # RFC 9530 / RFC 8941
+challenge   := HTTP 428 Precondition Required (Cache-Control: no-store)        # RFC 6585; iface, combine, optional bit/1
+admit(req)  := reject forbidden sig/identity headers -> verify Repr-Digest -> check optional bit/1 -> replay_cut(§20)
+view(req)   := HTTP 203 Non-Authoritative Information + Repr-Digest + Link rel="canonical" (tmap1)   # RFC 9110 / RFC 8288, K3
+negotiate   := Accept -> web1 (200/203) | tmap1 (200) | human media (200) | 406 Not Acceptable (bad_view)
+probe(req)  := HTTP QUERY (safe, idempotent, zero state mutation; Accept-Query)                        # RFC 10008
+discover    := DNS SVCB/HTTPS SvcParamValue (129 B port1 or 112 B O(x), < 512 B UDP; untrusted candidate_pins)  # RFC 9460
+```
+
+- **Primary write/read bus (`428` + `Repr-Digest`).** An unconditioned write lacking a satisfied `port1` cut or required `bit/1` stamp refuses with HTTP `428 Precondition Required` (`RFC 6585`) carrying the receiver-declared `iface`, `combine`, `trust_cone_required`, and optional fresh `bit/1` challenge. On retry, the receiver verifies `Repr-Digest` (`RFC 9530` / `RFC 8941`; `bad_digest` on malformed syntax, `root_mismatch` on tampered bytes), checks any `bit/1` stamp before replay, and executes Q30 `exact_forward` locally over its pinned `web1` (`§20`) before mutating state.
+- **Content negotiation and declared views.** One URI serves `web1`, exact variable-form `tmap1`, or human media via `Accept` (`RFC 9110`). Requests asking for a `web1` representation outside §2 bounds refuse `406 Not Acceptable` with `bad_view` and a `Link` to `tmap1`. Lossy §21 declared views MUST return HTTP `203 Non-Authoritative Information` with `Repr-Digest` and `Link: <...>; rel="canonical"; type="application/vnd.wetware.tmap1"` (optionally hinted with `103 Early Hints`, `RFC 8297`), so no agent reads a lossy view as exact source data (`K3`).
+- **Read-only probes and bootstrap discovery.** Mirrors MAY advertise `Accept-Query` and serve safe, idempotent `HTTP QUERY` (`RFC 10008`) replay probes that mutate zero state and match `POST` replay outputs bit for bit. `DNS SVCB`/`HTTPS` (`RFC 9460`, types 64/65, private-use `SvcParamKey` `65280–65534` pending registration) MAY carry 129-byte `port1` edges or 112-byte `O(x)` commitments inside one `< 512` B UDP packet as untrusted `candidate_pins` that stay `unpinned` until explicitly admitted into local `PORT_PINS`.
+- **Exclusions.** Status `418` (`RFC 9110` unused) and `510` (obsoleted) are forbidden. Wire signatures, account headers, and external commerce headers are forbidden inside `http428`; any open-web metering shell sits strictly outside `msg/1` and `http428`.
+
+| Id | Predicate |
+|---|---|
+| H1 | `Repr-Digest` encodes `sha-256=:<base64>:` per RFC 9530 / RFC 8941; valid bytes verify identically, mutated bytes refuse `root_mismatch`, and malformed headers refuse `bad_digest` |
+| H2 | an unconditioned write refuses HTTP `428 Precondition Required` naming receiver-declared `iface`, `combine`, and optional fresh `bit/1` challenge; retrying with a valid `port1` cut (and stamp where required) replays Q30 locally on the receiver pin and admits (`200`) |
+| H3 | a §21 declared view served over HTTP returns `203` with `Repr-Digest` and a canonical `Link` relation, never `200` as exact source data (`K3`) |
+| H4 | `Accept` negotiation selects `application/vnd.wetware.web1`, `application/vnd.wetware.tmap1`, or human media, and refuses out-of-bounds `web1` requests with `406` and an alternate `tmap1` `Link` |
+| H5 | `HTTP QUERY` (`RFC 10008`) probes mutate zero receiver state and match `POST` Q30 replay outputs bit for bit; `DNS SVCB` (`RFC 9460`) candidates fit `< 512` B UDP and stay `unpinned` until explicitly admitted into local `PORT_PINS` |
+| H6 | wire signatures, identity assertions, and forbidden headers are refused (`bad_digest`), and every refusal mutates no state |
+
 ## Citations
 
 - Universal approximation: Cybenko 1989, Hornik 1991 (`docs/pin-sources.md` §Theory).
@@ -677,6 +713,7 @@ web        = one fit of the levels (§2); fidelity = psnr(exact_decode(web), lev
 - Gödel machines: Schmidhuber, *Gödel Machines: Fully Self-Referential Optimal Universal Self-Improvers*, arXiv:cs/0309048.
 - Two kinds of judgement, fast and slow: Kahneman, *Thinking, Fast and Slow* (2011); a fixed critic that recomputes utility and token-efficient escalation: `wetwareorg/research` `graph-scaling-laws/graph-scaling-laws.md` §8–§9 (`docs/pin-sources.md` §Composition).
 - Observer World & `join-semilattice::DAH`: arXiv:2606.27139; `wetwareorg/catalog/systems/dah-2.md` (`%og-dah/1`).
+- HTTP and DNS transport bindings (§22): RFC 6585 (`428 Precondition Required`), RFC 8288 (`Link`), RFC 8297 (`103 Early Hints`), RFC 8941 (Structured Field Values), RFC 9110 (HTTP Semantics: `203`, `Accept`, `406`), RFC 9460 (DNS `SVCB`/`HTTPS`), RFC 9530 (`Repr-Digest`), RFC 10008 (`HTTP QUERY`).
 
 ## Falsification
 
@@ -694,6 +731,7 @@ web        = one fit of the levels (§2); fidelity = psnr(exact_decode(web), lev
 - `python ref/project.py check samples/engram-a-32.npy samples/engram-a-32.web --bounds=-1,1` refuses, or prints a view id, levels root or web root other than `web.json` `views` (§21).
 - `python ref/compose.py verify samples/distance.kline` with the `engram` uses refuses, or `samples/engram-a-32.distance-scale.trace` is committed (§17, §19).
 - `python ref/trace.py verify samples/astronaut-64.luma.trace samples/astronaut-64.png samples/astronaut-64.web samples/luma.web --kline samples/luma.kline samples/astronaut-64.png samples/astronaut-64.web samples/coffee-64.png samples/coffee-64.web` refuses, or prints a head other than `web.json` `traces`; or the luma+curve trace is committed (§19).
+- `python ref/http_channel.py verify samples/astronaut-64.port.txt` refuses, fails to return `428` on an unconditioned write, or fails to reproduce `web.json` `port` `joined_head` under `Repr-Digest` (§22).
 
 ## Licence
 
