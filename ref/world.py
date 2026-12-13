@@ -190,7 +190,8 @@ def rollout(
     states = [z0_tmap_blob]
     steps: list[WorldStep] = []
     obs_views: list[dict] = []
-    graph = git1.Graph()
+    vertices: list[git1.Vertex] = []
+    edges: list[git1.Edge] = []
 
     for act, seed in zip(actions, seeds):
         cur_blob, obs_view, step_rec, step_graph = rollout_step(
@@ -207,7 +208,10 @@ def rollout(
         states.append(cur_blob)
         steps.append(step_rec)
         obs_views.append(obs_view)
-        graph = git1.join(graph, step_graph)
+        vertices.extend(step_graph.vertices)
+        edges.extend(step_graph.edges)
+
+    graph = git1.join(git1.Graph(tuple(vertices), tuple(edges)), git1.Graph())
 
     return WorldRollout(
         z0_root=ws0["root"],
