@@ -61,6 +61,7 @@ Across the wetware stack, DNA means one thing: a single sequence over `ACGT`, na
 | git/1 receipt | [catalog](https://github.com/wetwareorg/catalog/blob/main/systems/git-1.md) | BLAKE3 graph root |
 | bit/1 edge stamp | [catalog](https://github.com/wetwareorg/catalog/blob/main/systems/bit-1.md) | Hashcash over a fresh challenge |
 | open-web reactor network (`msg/1`) | [helix](https://github.com/wetwareorg/helix) | `git/1` heads, unowned claims & `port/1` edges |
+| verdict receipt (`verifier`) | [verifier](https://github.com/wetwareorg/verifier) | receipt digest & binding digest |
 | falsification / auto-experiment / reactor loop | [janeway](https://github.com/wetwareorg/janeway), [popper](https://github.com/wetwareorg/popper), [procedure](https://github.com/wetwareorg/procedure) | sandboxed verdicts, local Steward charters & `.pro` specs |
 
 Only sequence files hold bases. A receipt, a page and a loop hold roots and counts; a sequence root identifies content and grants no rights over it.

@@ -44,6 +44,7 @@ wetwareorg
               port/1 flat edge                             (129-byte citation replayed on pinned .web)
   helix       msg/1  reactor network                       (open-web want/have/same/append, HOTL: Human Out of the Loop)
               page   dna:<sequence root>                   (indexes the same content identity)
+  verifier    receipt  verdict receipt  (deterministic CPU check of an artifact root against pinned laws)
 ```
 
 | Layer | Repository | Object | Value that crosses the boundary | Tensor map (§14) |
@@ -63,6 +64,7 @@ wetwareorg
 | git/1 receipt | `catalog` | a Merkle-CRDT graph | **git/1 root**, the content-addressed graph head | `git/1` |
 | bit/1 edge stamp | `catalog` | Hashcash over a graph delta | **bit/1 stamp**, outside the graph root | `bit/1` |
 | wiki page | `helix` | page `dna:<sequence root>`, claims about content | **locus root**, the fold over the page's claims (`msg/1` reactor wire) | `page` (helix) |
+| verdict receipt | `verifier` | a `verified`/`refuted`/refusal result over an artifact root and a pinned law set | **receipt digest** `sha256` of the canonical receipt, and **binding digest** over held artifact root, pinned law sha and receipt digest | — |
 
 Reading the column: each row's object is named by exactly one value, and that value is what a neighbouring repository stores, pins or commits. A layer that needs a neighbour's object fetches it by that value and checks it; it never recomputes it a second way and never renames it.
 
@@ -99,6 +101,7 @@ Solid edges carry bases or content roots; dotted edges are views. Across reposit
 | [`wetwareorg/bases`](https://github.com/wetwareorg/bases) | sequence content roots | cited; it consumes the root without changing its meaning |
 | [`wetwareorg/med3`](https://github.com/wetwareorg/med3) | sequence content roots | cited; the root remains a content identifier |
 | [`wetwareorg/helix`](https://github.com/wetwareorg/helix) | `dna:` pages keyed by sequence root | cited; helix consumes the root |
+| [`wetwareorg/verifier`](https://github.com/wetwareorg/verifier) | deterministic verdict receipts over artifact roots | cited; verifier holds roots, never bases or weights |
 | [`wetwareorg/tesseract`](https://github.com/wetwareorg/tesseract) | compiling a sequence into synthesizable parts | cited; tesseract pins web by commit |
 
 A neighbour is pinned and cited, never vendored (`docs/pin-sources.md`). web is the lowest layer that holds a sequence, so it depends on no neighbour at run time: the rows above are what the other layers rely on here.
