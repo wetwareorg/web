@@ -5,7 +5,7 @@ updated: 2026-12-12
 domain: web|shallow-nn|universal-approximator|deep-by-composition|interaction-surface|git1|bit1|port1|http428|reasoning-trace|type1-type2|media|content-addressed|dna-primitive|stack|tensor-map|declared-view|critic-registry
 scope: all
 governs: docs/follow-agent-contract.md
-checksum: sha256:8740a38fb33a43ba5e9202af72e0993138c63d5996ddfafd8de62e8457c6f894
+checksum: sha256:5369878514e52702f6f7ff363d1688f38b514c09de4ac77777a492498e6b4161
 ::end
 
 ::schema
@@ -18,7 +18,7 @@ scope-levels: [all, encoder, decoder, committer]
 # id | type | scope | conf | keywords
 banner | meta | all | 1.00 | academic, lossy, not-provenance
 seq | primitive | all | 1.00 | dna.md, .dna, ACGT, sequence-root, content-identity-only, S1-S6
-stack | map | all | 1.00 | tesseract, web, git1, bit1, bases, med3, helix, boundary-values, no-crossed-names
+stack | map | all | 1.00 | tesseract, web, git1, bit1, bases, med3, helix, verifier, boundary-values, no-crossed-names
 contract | stage | all | 1.00 | .web, web1, bytes, decode, root, refusals, fidelity, deep-net-form, W1-W8, C1-C5
 pins | stage | all | 1.00 | cybenko-1989, hornik-1991, siren, coin, functa, dwsnets, zkml-2024, bt601, astronaut@88431cd9
 cyber | stage | all | 0.50 | receptive-field, sinusoid-basis, closed-loop, hypothesis
@@ -290,9 +290,9 @@ Load dna.md, then docs/follow-agent-contract.md §13. dna1, pool1 oligos and tes
 ::end
 ::end
 
-::node [id=stack type=map confidence=1.00 scope=all updated=2026-11-26]
+::node [id=stack type=map confidence=1.00 scope=all updated=2026-12-17]
 ::dense
-wetwareorg>tesseract(.tess,plan-root)|web(.web,web-root;deep1,deep-head;kline1,kline-head;.dna,sequence-root;pool1;loop1;.tmap,tensor-root)|catalog(git1,graph-root;bit1,edge-stamp)|bases,med3,helix(sequence-root)
+wetwareorg>tesseract(.tess,plan-root)|web(.web,web-root;deep1,deep-head;kline1,kline-head;.dna,sequence-root;pool1;loop1;.tmap,tensor-root)|catalog(git1,graph-root;bit1,edge-stamp)|bases,med3,helix(sequence-root)|verifier(receipt-digest,binding-digest)
 ::end
 ::full
 Load docs/organize-stack.md. Only roots cross upward; only sequence files hold bases.
