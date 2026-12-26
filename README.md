@@ -1,5 +1,7 @@
 # web
 
+> **Resurrected legacy engine.** Unarchived 2026-12-26 for integration into the wetware Discord fleet, [`wetwarehq/disco-`](https://github.com/wetwarehq/disco-) ([WET-198](https://linear.app/wetwarehq/issue/WET-198/osdisco)).
+
 **Bounded shallow neural networks (`web1`, `<= 65,536` B, Q30 `exact_forward`) as a receiver-pinned primitive for the wetware Reactor Networking Protocol (`P == NP`, HOTL — Human Out of the Loop).**
 
 > web is academic research material. A web is a lossy approximation of its source, not a copy, a proof of authorship or a licence to it. (Full text: [`DISCLAIMER`](DISCLAIMER).)
