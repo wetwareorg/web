@@ -30,6 +30,7 @@ A **web** is one piece of static media stored as the weights of a shallow neural
 - → [../skills/project-view.md](../skills/project-view.md)
 - → [../systems/commit-web.md](../systems/commit-web.md)
 - → [../systems/http-channel.md](../systems/http-channel.md)
+- → [draft-web2.md](draft-web2.md)
 
 ## Composition
 

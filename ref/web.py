@@ -289,13 +289,170 @@ def exact_levels(y):
     return np.clip(q + ((r > half) | ((r == half) & (q % 2 == 1))), 0, 255).astype(np.uint8)
 
 
-def exact_forward(x, params, omega0):
-    """Levels of the network at Q30 positions x, in integer arithmetic only."""
+def exact_forward_q30(x, params, omega0):
+    """Q30 integer outputs of the 2-hidden-layer sine network at Q30 positions x."""
     W1, b1, W2, b2, W3, b3 = [(np.asarray(p, np.float64) * 2.0**WEIGHT_Q).astype(np.int64) for p in params]
     shift = EXACT_Q - WEIGHT_Q
     h1 = exact_sin(omega0 * (exact_matmul(x, W1) + (b1 << shift)))
     h2 = exact_sin(exact_matmul(h1, W2) + (b2 << shift))
-    return exact_levels(exact_matmul(h2, W3) + (b3 << shift))
+    return exact_matmul(h2, W3) + (b3 << shift)
+
+
+def exact_forward(x, params, omega0):
+    """Levels of the network at Q30 positions x, in integer arithmetic only."""
+    return exact_levels(exact_forward_q30(x, params, omega0))
+
+
+# --- web2 decoupled-d_in kernel codec (draft-web2.md; web1 bytes & roots remain frozen) ------
+
+MAGIC_WEB2 = b"web2"
+ACT_RELU1 = 2
+MAX_WEB2_DIN = 256
+MAX_WEB2_HIDDEN = 256
+MAX_WEB2_LAYERS = 8
+MAX_WEB2_DOUT = 16
+
+
+def exact_relu1(z):
+    """clamp(z, 0, 1) in Q30 integers: min(max(0, z), 2^30)."""
+    return np.clip(z, 0, 1 << EXACT_Q)
+
+
+def _web2_shapes(d_in, d_out, hidden, layers):
+    shapes = [(d_in, hidden), (hidden,)]
+    for _ in range(layers - 1):
+        shapes.extend([(hidden, hidden), (hidden,)])
+    shapes.extend([(hidden, d_out), (d_out,)])
+    return shapes
+
+
+def pack_web2(grid, d_in, d_out, hidden, omega0, params, *, activation=ACT_SINE, layers=2):
+    """Pack a `web2` decoupled-`d_in` kernel (binary16 weights, <= 65,536 B, exact Q30 safe)."""
+    if activation not in (ACT_SINE, ACT_RELU1):
+        raise Refusal("bad_header", f"activation {activation}")
+    if not 1 <= layers <= MAX_WEB2_LAYERS:
+        raise Refusal("bad_header", f"layers {layers}")
+    if not 1 <= d_in <= MAX_WEB2_DIN:
+        raise Refusal("bad_header", f"d_in {d_in}")
+    if not 1 <= hidden <= MAX_WEB2_HIDDEN:
+        raise Refusal("bad_header", f"hidden {hidden}")
+    if not 1 <= d_out <= MAX_WEB2_DOUT:
+        raise Refusal("bad_header", f"d_out {d_out}")
+    if activation == ACT_RELU1 and omega0 != 1:
+        raise Refusal("bad_header", f"relu1 requires omega0=1, got {omega0}")
+    if not 1 <= omega0 <= 255:
+        raise Refusal("bad_header", f"omega0 {omega0}")
+    if not 1 <= len(grid) <= 3 or not all(2 <= n <= 65535 for n in grid):
+        raise Refusal("bad_header", f"grid {grid}")
+    shapes = _web2_shapes(d_in, d_out, hidden, layers)
+    if len(params) != len(shapes):
+        raise Refusal("bad_header", f"expected {len(shapes)} weight tensors, got {len(params)}")
+    header = struct.pack(
+        f"<4sBBBHHHB{len(grid)}HB",
+        MAGIC_WEB2,
+        activation,
+        DTYPE_F16,
+        layers,
+        d_in,
+        hidden,
+        omega0,
+        len(grid),
+        *grid,
+        d_out,
+    )
+    body = bytearray()
+    for p, sh in zip(params, shapes):
+        arr = np.asarray(p, dtype="<f2")
+        if arr.shape != sh:
+            raise Refusal("bad_header", f"weight shape {arr.shape}, expected {sh}")
+        if not np.all(np.isfinite(arr)) or np.any(np.abs(arr.astype(np.float64)) >= 32768.0):
+            raise Refusal("bad_weight", "non-finite or |w| >= 2^15")
+        # Canonicalize -0.0 to +0.0
+        arr = np.where(arr == 0, np.float16(0.0), arr).astype("<f2")
+        body.extend(arr.tobytes())
+    blob = header + bytes(body)
+    if len(blob) > MAX_BYTES:
+        raise Refusal("too_large", f"{len(blob)} bytes")
+    return blob
+
+
+def unpack_web2(blob):
+    """Unpack and validate a canonical `web2` binary16 kernel."""
+    blob = bytes(blob)
+    if len(blob) > MAX_BYTES:
+        raise Refusal("too_large", f"{len(blob)} bytes")
+    if len(blob) < 15:
+        raise Refusal("truncated", "header too short")
+    if blob[:4] != MAGIC_WEB2:
+        raise Refusal("bad_magic", "expected web2")
+    activation, dtype, layers, d_in, hidden, omega0, r = struct.unpack("<BBBHHHB", blob[4:14])
+    if activation not in (ACT_SINE, ACT_RELU1) or dtype != DTYPE_F16:
+        raise Refusal("bad_header", f"activation={activation}, dtype={dtype}")
+    if not (1 <= layers <= MAX_WEB2_LAYERS and 1 <= d_in <= MAX_WEB2_DIN and 1 <= hidden <= MAX_WEB2_HIDDEN):
+        raise Refusal("bad_header", f"layers={layers}, d_in={d_in}, hidden={hidden}")
+    if not (1 <= omega0 <= 255) or (activation == ACT_RELU1 and omega0 != 1):
+        raise Refusal("bad_header", f"omega0={omega0}")
+    if not 1 <= r <= 3:
+        raise Refusal("bad_header", f"rank {r}")
+    pos = 14 + 2 * r + 1
+    if len(blob) < pos:
+        raise Refusal("truncated", "grid truncated")
+    grid = struct.unpack(f"<{r}H", blob[14 : 14 + 2 * r])
+    d_out = blob[14 + 2 * r]
+    if not all(n >= 2 for n in grid) or not 1 <= d_out <= MAX_WEB2_DOUT:
+        raise Refusal("bad_header", f"grid={grid}, d_out={d_out}")
+    shapes = _web2_shapes(d_in, d_out, hidden, layers)
+    params = []
+    for sh in shapes:
+        nbytes = int(np.prod(sh)) * 2
+        if pos + nbytes > len(blob):
+            raise Refusal("truncated", "weights truncated")
+        arr = np.frombuffer(blob, "<f2", int(np.prod(sh)), pos).reshape(sh)
+        if not np.all(np.isfinite(arr)) or np.any(np.signbit(arr) & (arr == 0)) or np.any(np.abs(arr.astype(np.float64)) >= 32768.0):
+            raise Refusal("bad_weight", "NaN, Inf, -0.0, or |w| >= 2^15")
+        params.append(arr.copy())
+        pos += nbytes
+    if pos != len(blob):
+        raise Refusal("trailing_bytes", f"{len(blob) - pos} trailing bytes")
+    return {
+        "magic": MAGIC_WEB2,
+        "activation": activation,
+        "dtype": dtype,
+        "layers": layers,
+        "d_in": d_in,
+        "hidden": hidden,
+        "omega0": omega0,
+        "grid": grid,
+        "d_out": d_out,
+        "params": params,
+    }
+
+
+def exact_forward_web2_q30(x, w):
+    """Exact Q30 integer forward pass for a `web2` kernel (`|x| <= 2^30`, every sum `< 2^63`)."""
+    x = np.asarray(x, dtype=np.int64)
+    if x.ndim != 2 or x.shape[1] != w["d_in"]:
+        raise Refusal("shape_mismatch", f"x width {x.shape}, kernel d_in={w['d_in']}")
+    if x.size and (int(np.min(x)) < -(1 << EXACT_Q) or int(np.max(x)) > (1 << EXACT_Q)):
+        raise Refusal("bad_weight", "input Q30 exceeds 2^30")
+    act = exact_sin if w["activation"] == ACT_SINE else exact_relu1
+    shift = EXACT_Q - WEIGHT_Q
+    q_params = [(np.asarray(p, np.float64) * 2.0**WEIGHT_Q).astype(np.int64) for p in w["params"]]
+    h = x
+    for layer_idx in range(w["layers"]):
+        W = q_params[2 * layer_idx]
+        b = q_params[2 * layer_idx + 1]
+        z = exact_matmul(h, W) + (b << shift)
+        if layer_idx == 0 and w["activation"] == ACT_SINE:
+            z = w["omega0"] * z
+        h = act(z)
+    W_out, b_out = q_params[-2], q_params[-1]
+    return exact_matmul(h, W_out) + (b_out << shift)
+
+
+def exact_forward_web2(x, w):
+    """Exact Q30 integer forward pass quantized to uint8 levels."""
+    return exact_levels(exact_forward_web2_q30(x, w))
 
 
 @functools.lru_cache(maxsize=32)
